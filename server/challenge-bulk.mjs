@@ -1,8 +1,9 @@
 // CTF-RPG — Copyright Jaime C Acosta 2026
+import { MAX_CHALLENGES } from "../lib/pack-limits.mjs";
 export async function bulkChallengeVisibility(body,{db,current,themeRevision}) {
  const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
  const {ids,visibility}=body;
- if(!Array.isArray(ids)||!ids.length||ids.length>100||ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length||!['visible','hidden'].includes(visibility))return reply({error:'Select 1–100 challenges and choose enabled or disabled.'},400);
+ if(!Array.isArray(ids)||!ids.length||ids.length>MAX_CHALLENGES||ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length||!['visible','hidden'].includes(visibility))return reply({error:`Select 1–${MAX_CHALLENGES} challenges and choose enabled or disabled.`},400);
  if(body.themeRevision!==themeRevision)return reply({error:'The theme changed. Reload before updating challenges.'},409);
  if(ids.some(id=>!current.challenges.some(c=>c.id===id)))return reply({error:'A selected challenge no longer exists. Reload the collection.'},409);
  const selected=new Set(ids),updated=current.challenges.map(c=>selected.has(c.id)?{...c,visibility}:c),payload=JSON.stringify(updated);

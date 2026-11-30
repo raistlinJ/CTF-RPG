@@ -2,7 +2,7 @@
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useState } from "react";
-import { IMAGE_FILE_LIMIT } from "@/lib/pack-limits.mjs";
+import { IMAGE_FILE_LIMIT, THEME_PACK_LIMIT } from "@/lib/pack-limits.mjs";
 import type { Media, Settings } from "./media-types";
 
 export default function ImagesPanel({ onDirtyChange, onSaved, knownRevision }: { onDirtyChange: (dirty: boolean) => void; onSaved: (revision: number) => void; knownRevision: number | null }) {
@@ -71,10 +71,10 @@ export default function ImagesPanel({ onDirtyChange, onSaved, knownRevision }: {
         </article>)}{!visibleImages.length && <p>No images in this view.</p>}</div>
       </section>
       <section className="admin-editor theme-media-section"><h2>Upload images</h2>
-        <p>PNG, JPEG, WebP, or GIF. Up to 10 images per upload and 4 MB per image; the complete theme must fit within 32 MB, including existing artwork, audio, retained originals, and unused uploads. Only unused uploads can be deleted.</p>
+        <p>PNG, JPEG, WebP, or GIF. Upload up to 10 images at a time, with a limit of {IMAGE_FILE_LIMIT / 1048576} MB per image. The {THEME_PACK_LIMIT / 1048576} MB theme limit includes existing artwork, audio, retained originals, and unused uploads. Only unused uploads can be deleted.</p>
         <label>Choose images<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple disabled={busy} onChange={e => {
           const selected = Array.from(e.target.files || []); e.target.value = "";
-          if (selected.length > 10 || selected.some(file => file.size > IMAGE_FILE_LIMIT)) { setError("Choose at most 10 images, each up to 4 MB."); return; }
+          if (selected.length > 10 || selected.some(file => file.size > IMAGE_FILE_LIMIT)) { setError(`Choose at most 10 images, each up to ${IMAGE_FILE_LIMIT / 1048576} MB.`); return; }
           setFiles(selected); setError(""); setMessage("");
         }} /></label>
         {files.length > 0 && <p>{files.map(file => file.name).join(", ")}</p>}

@@ -20,7 +20,7 @@ import { initializeSchema, createSQLiteAdapter } from "../server/sqlite.mjs";
 import { parseGame, parseChallenges } from "../lib/config-schema.mjs";
 import { defaultTheme } from "../lib/theme-schema.mjs";
 import { createWorld } from "../lib/world-data.mjs";
-import { exportFullBackup } from "../server/backup.mjs";
+import { createSnapshot, exportFullBackup } from "../server/backup.mjs";
 const baseline = parseChallenges(
   readFileSync("content/challenges.yaml", "utf8"),
 );
@@ -186,6 +186,57 @@ function form(file, state, paired) {
     );
   return f;
 }
+
+test("100 maps and 500 challenges work through pack imports, dependencies, bulk edits and backups", async (t) => {
+  const { sqlite, db, config, client } = setup();
+  t.after(() => sqlite.close());
+  const admin = client();
+  await admin("/api/auth", { mode: "login", username: "teacher", password: "teacher-password" });
+  const before = (await admin("/api/admin/packs")).data;
+  const theme = custom(config);
+  const room = theme.world.maps[1];
+  for (let index = 2; index < 100; index++)
+    theme.world.maps.push({ ...structuredClone(room), id: `room-${index}`, name: `Room ${index}` });
+  const challenges = theme.world.maps.flatMap(map => Array.from({ length: 5 }, (_, index) => ({
+    ...structuredClone(content[0]),
+    id: `${map.id}-${index}`,
+    map: map.id,
+    location: { x: 10 + index, y: 6 },
+    downloads: [],
+  })));
+  const themeBytes = themeZip(theme);
+  const extraMap = { ...theme, world: { ...theme.world, maps: [...theme.world.maps, { ...room, id: "extra-room" }] } };
+  const rejectedTheme = await admin("/api/admin/packs?kind=theme", form(themeZip(extraMap), before));
+  assert.equal(rejectedTheme.status, 400);
+  assert.match(rejectedTheme.data.error, /at most 100/);
+  const extraChallenge = { ...structuredClone(challenges[0]), id: "extra-challenge", location: { x: 15, y: 6 } };
+  const rejectedContent = await admin("/api/admin/packs?kind=theme",
+    form(themeBytes, before, contentZip([...challenges, extraChallenge])));
+  assert.equal(rejectedContent.status, 400);
+  assert.match(rejectedContent.data.error, /at most 500/);
+
+  const imported = await admin("/api/admin/packs?kind=theme", form(themeBytes, before, contentZip(challenges)));
+  assert.equal(imported.status, 200, JSON.stringify(imported.data));
+  assert.equal(imported.data.placement.kept, 500);
+  const graph = await admin("/api/admin/challenge-dependencies", {
+    revision: imported.data.contentRevision,
+    themeRevision: imported.data.themeRevision,
+    dependencies: challenges.map(({ id }, index) => ({ id, dependsOn: index ? [challenges[0].id] : [] })),
+  });
+  assert.equal(graph.status, 200, JSON.stringify(graph.data.error));
+  const edited = await admin("/api/admin/challenges", {
+    revision: graph.data.revision,
+    themeRevision: graph.data.themeRevision,
+    action: "bulk-visibility",
+    ids: challenges.map(({ id }) => id),
+    visibility: "hidden",
+  });
+  assert.equal(edited.status, 200, JSON.stringify(edited.data.error));
+  assert.equal(edited.data.updated, 500);
+  const snapshot = await createSnapshot({ db, config, challenges: baseline });
+  assert.equal(snapshot.theme.world.maps.length, 100);
+  assert.equal(snapshot.challenges.length, 500);
+});
 
 test("student branch packs import an empty catalog and six independent eight-map routes", async (t) => {
   const { sqlite, client } = setup();

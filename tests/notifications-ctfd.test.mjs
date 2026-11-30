@@ -1,4 +1,5 @@
 import {prepareCtfdArchive} from '../lib/ctfd-prepare.mjs';
+import {MAX_CHALLENGES} from '../lib/pack-limits.mjs';
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {readFileSync,cpSync,mkdtempSync,symlinkSync,writeFileSync,rmSync} from 'node:fs';import {resolve} from 'node:path';import {tmpdir} from 'node:os';import {spawnSync} from 'node:child_process';import {zipSync,unzipSync,strToU8} from 'fflate';import {parseGame,parseChallenges} from '../lib/config-schema.mjs';import {createApi} from '../server/api.mjs';import {initializeSchema,createSQLiteAdapter} from '../server/sqlite.mjs';import {createSnapshot,validateSnapshot} from '../server/backup.mjs';import {defaultTheme,parseTheme} from '../lib/theme-schema.mjs';
 function setup(){const sqlite=new DatabaseSync(':memory:');initializeSchema(sqlite);const db=createSQLiteAdapter(sqlite),config=parseGame('characters:\n - id: web\n   name: Web\naccounts:\n allowRegistration: true\n users:\n  - username: teacher\n    password: teacher-password\n    role: admin\n    hero: web'),challenges=parseChallenges(readFileSync('content/challenges.yaml','utf8')),files=new Map(),api=createApi({db,config,challenges,assetStore:{async get(k){return files.get(k)||null},async put(k,v){files.set(k,v)}},readBaseAsset:p=>{try{return new Uint8Array(readFileSync('public'+p))}catch{return null}}});function client(){let cookie='';return async(path,body,method=body?'POST':'GET')=>{const r=await api(new Request('http://quest.test'+path,{method,headers:{Origin:'http://quest.test',Cookie:cookie,...(body&&!(body instanceof FormData)?{'Content-Type':'application/json'}:{})},body:body instanceof FormData?body:body?JSON.stringify(body):undefined}));if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0];return {status:r.status,data:r.headers.get('content-type')?.includes('json')?await r.json():null,r};};}return{sqlite,db,config,challenges,files,client};}
@@ -108,10 +109,10 @@ test('CTFd preview respects the catalog limit and keeps existing dependency conn
  const s=setup();try{
   const admin=s.client();await login(admin,'teacher');const initial=(await admin('/api/admin/challenges')).data;
   const saved=await admin('/api/admin/challenge-dependencies',{revision:initial.revision,themeRevision:initial.themeRevision,dependencies:initial.challenges.map((c,i)=>({id:c.id,dependsOn:i===1?[initial.challenges[0].id]:[]}))});assert.equal(saved.status,200);
-  const bytes=dependencyArchive(Array.from({length:101},(_,i)=>({id:1000+i}))),preview=await admin('/api/admin/ctfd-import',form(bytes));assert.equal(preview.status,200,JSON.stringify(preview.data));const report=preview.data.report;
-  assert.equal(report.challenges.length,100-initial.challenges.length);assert.ok(report.excluded.every(c=>c.reason.includes('100 challenges')));
+  const bytes=dependencyArchive(Array.from({length:MAX_CHALLENGES+1},(_,i)=>({id:1000+i}))),preview=await admin('/api/admin/ctfd-import',form(bytes));assert.equal(preview.status,200,JSON.stringify(preview.data));const report=preview.data.report;
+  assert.equal(report.challenges.length,MAX_CHALLENGES-initial.challenges.length);assert.ok(report.excluded.every(c=>c.reason.includes(`${MAX_CHALLENGES} challenges`)));
   assert.equal((await admin('/api/admin/ctfd-import',form(bytes,report,{dropOverflow:true}))).status,200);
-  const full=(await admin('/api/admin/challenges')).data.challenges;assert.equal(full.length,100);assert.deepEqual(full.find(c=>c.id===initial.challenges[1].id).dependsOn,[initial.challenges[0].id]);
+  const full=(await admin('/api/admin/challenges')).data.challenges;assert.equal(full.length,MAX_CHALLENGES);assert.deepEqual(full.find(c=>c.id===initial.challenges[1].id).dependsOn,[initial.challenges[0].id]);
  }finally{s.sqlite.close();}
 });
 

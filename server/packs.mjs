@@ -1,4 +1,4 @@
-import { CONTENT_PACK_LIMIT, THEME_PACK_LIMIT, IMAGE_FILE_LIMIT, MIDI_FILE_LIMIT, PACK_IMPORT_REQUEST_LIMIT } from "../lib/pack-limits.mjs";
+import { CONTENT_PACK_LIMIT, THEME_PACK_LIMIT, IMAGE_FILE_LIMIT, CHALLENGE_FILE_LIMIT, MIDI_FILE_LIMIT, PACK_IMPORT_REQUEST_LIMIT } from "../lib/pack-limits.mjs";
 import { challengeLocationAvailable } from "../lib/challenge-placement.mjs";
 import { validateProgressionDependencies } from "../lib/challenge-dependencies.mjs";
 import { planChallengePlacement } from "../lib/challenge-placement.mjs";
@@ -117,7 +117,7 @@ export const contentPaths = (cs) => [
   ),
 ];
 async function packageAssets(entries, paths, store, readBase, limit = CONTENT_PACK_LIMIT) {
-  let total = 0;
+  let total = Object.values(entries).reduce((size, bytes) => size + bytes.length, 0);
   for (const path of paths) {
     const bytes = await readAsset(path, store, readBase);
     if (!bytes) throw Error(`Missing local asset: ${path}`);
@@ -146,7 +146,10 @@ export async function exportPack(kind, state, store, readBase) {
       readBase,
     );
   }
-  return new Response(zipSync(entries, { level: 6 }), {
+  const archive = zipSync(entries, { level: 6 });
+  const limit = kind === "theme" ? THEME_PACK_LIMIT : CONTENT_PACK_LIMIT;
+  if (archive.length > limit) throw Error(`The ${kind} ZIP must be at most ${limit / 1048576} MB.`);
+  return new Response(archive, {
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename="quest-${kind}.zip"`,
@@ -154,16 +157,19 @@ export async function exportPack(kind, state, store, readBase) {
     },
   });
 }
-function unpack(bytes, kind) {
+async function unpack(file, kind) {
   const limit = kind === "theme" ? THEME_PACK_LIMIT : CONTENT_PACK_LIMIT;
-  if (bytes.length > limit) throw Error(`The ${kind} ZIP must be at most ${limit / 1048576} MB.`);
-  let size = 0,
-    count = 0;
+  if (file.size > limit) throw Error(`The ${kind} ZIP must be at most ${limit / 1048576} MB.`);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const filename = kind === "theme" ? "theme.yaml" : "content.yaml";
+  const entryLimit = kind === "theme" ? 512 : 250;
+  let size = 0;
   const names = new Set();
+  // A large theme only needs its manifest in memory until we stage its referenced assets.
   const entries = unzipSync(bytes, {
     filter: (f) => {
       if (
-        ++count > 250 ||
+        names.size >= entryLimit ||
         names.has(f.name) ||
         f.name.split("/").includes("..") ||
         f.name.includes("//")
@@ -171,10 +177,14 @@ function unpack(bytes, kind) {
         throw Error("Invalid/duplicate ZIP entry path or too many files.");
       names.add(f.name);
       size += f.originalSize;
-      if (size > limit || f.originalSize > (kind === "theme" && /\.midi?$/i.test(f.name) ? MIDI_FILE_LIMIT : IMAGE_FILE_LIMIT))
-        throw Error(
-          `Expanded ${kind} ZIP exceeds the ${limit / 1048576} MB total or per-file limit (${kind === "theme" ? "4 MB images / 5 MB MIDI" : "4 MB"}).`,
-        );
+      if (size > limit) throw Error(`Expanded ${kind} ZIP exceeds ${limit / 1048576} MB.`);
+      const fileLimit = kind === "theme" && /\.(png|jpe?g|webp|gif)$/i.test(f.name) ? IMAGE_FILE_LIMIT
+        : kind === "theme" && /\.midi?$/i.test(f.name) ? MIDI_FILE_LIMIT
+        : CHALLENGE_FILE_LIMIT;
+      if (f.originalSize > fileLimit)
+        throw Error(`A file in the ${kind} ZIP exceeds its ${fileLimit / 1048576} MB limit: ${f.name}`);
+      if (![0, 8].includes(f.compression) || (f.compression === 0 && f.size !== f.originalSize))
+        throw Error("Invalid ZIP compression or entry size.");
       if (
         f.name === "assets/" ||
         /^assets\/(?:[a-zA-Z0-9_.-]+\/)+$/.test(f.name) ||
@@ -185,14 +195,12 @@ function unpack(bytes, kind) {
         return false;
       if (!/^([a-z]+\.yaml|assets\/[a-zA-Z0-9_./-]+)$/.test(f.name))
         throw Error("Invalid ZIP entry path.");
-      return true;
+      if (f.name !== filename && !f.name.startsWith("assets/"))
+        throw Error(`This is not a ${kind} pack. Expected ${filename} and assets/.`);
+      return f.name === filename;
     },
   });
-  const filename = kind === "theme" ? "theme.yaml" : "content.yaml";
-  if (
-    !entries[filename] ||
-    Object.keys(entries).some((n) => n !== filename && !n.startsWith("assets/"))
-  )
+  if (!entries[filename])
     throw Error(
       `This is not a ${kind} pack. Expected ${filename} and assets/.`,
     );
@@ -214,7 +222,13 @@ function unpack(bytes, kind) {
       true,
     );
   }
-  return { entries, value };
+  return {
+    value,
+    read(name) {
+      if (!names.has(name)) return null;
+      return unzipSync(bytes, { filter: entry => entry.name === name })[name];
+    },
+  };
 }
 export function assertAsset(bytes, ext) {
   const text = (a, b) => String.fromCharCode(...bytes.slice(a, b));
@@ -244,7 +258,7 @@ async function stage(pack, kind, store) {
       kind === "theme" ? themeAssetPaths(pack.value) : contentPaths(pack.value),
     rewrite = new Map();
   for (const path of paths) {
-    const bytes = pack.entries["assets" + path],
+    const bytes = pack.read("assets" + path),
       extRaw = path.split(".").pop().toLowerCase(),
       ext = kind === "content" && !assetTypes[extRaw] ? "bin" : extRaw;
     if (!bytes) throw Error(`Pack is missing asset ${path}`);
@@ -290,31 +304,18 @@ export async function importPacks(
   { db, config, theme, themeRevision, challenges, contentRevision, store, preservePlacements = false },
   kind,
 ) {
-  const reader = req.body?.getReader();
-  if (!reader) throw Error("Select a ZIP pack.");
+  if (!req.body) throw Error("Select a ZIP pack.");
+  const limitError = () => Error(`Import request exceeds ${PACK_IMPORT_REQUEST_LIMIT / 1048576} MB.`);
+  if (Number(req.headers.get("content-length")) > PACK_IMPORT_REQUEST_LIMIT) throw limitError();
   let length = 0;
-  const chunks = [];
-  for (;;) {
-    const r = await reader.read();
-    if (r.done) break;
-    length += r.value.length;
-    if (length > PACK_IMPORT_REQUEST_LIMIT) {
-      await reader.cancel();
-      throw Error("Import request exceeds 41 MB (32 MB theme plus 8 MB content).");
-    }
-    chunks.push(r.value);
-  }
-  const body = new Uint8Array(length);
-  let offset = 0;
-  for (const c of chunks) {
-    body.set(c, offset);
-    offset += c.length;
-  }
-  const form = await new Request(req.url, {
-      method: "POST",
-      headers: req.headers,
-      body,
-    }).formData(),
+  const body = req.body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      length += chunk.length;
+      if (length > PACK_IMPORT_REQUEST_LIMIT) throw limitError();
+      controller.enqueue(chunk);
+    },
+  }));
+  const form = await new Response(body, { headers: req.headers }).formData(),
     file = form.get("file"),
     paired = form.get("content");
   if (!file || typeof file.arrayBuffer !== "function")
@@ -326,10 +327,10 @@ export async function importPacks(
     throw Error(
       "The theme or challenges changed. Refresh this page before importing.",
     );
-  const primary = unpack(new Uint8Array(await file.arrayBuffer()), kind),
+  const primary = await unpack(file, kind),
     secondary =
       paired && typeof paired.arrayBuffer === "function" && paired.size
-        ? unpack(new Uint8Array(await paired.arrayBuffer()), "content")
+        ? await unpack(paired, "content")
         : null;
   const nextTheme = kind === "theme" ? primary.value : theme,
     nextContent =

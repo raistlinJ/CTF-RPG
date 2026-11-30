@@ -1,4 +1,5 @@
 "use client";
+import { THEME_UPLOAD_LIMIT } from "@/lib/pack-limits.mjs";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import { useEffect, useRef, useState } from "react";
 import { MidiPlayer, type MusicConfig } from "@/lib/midi-player";
@@ -89,7 +90,7 @@ export default function AudioPanel({onDirtyChange,onSaved,knownRevision=null,act
       const d = await r.json().catch(() => null) as SaveResult | null;
       if (!r.ok) {
         throw Error(d?.error || (r.status === 413
-          ? "The selected files are too large. Audio and the rest of the theme must fit within 32 MB."
+          ? `Audio uploads must fit within the ${THEME_UPLOAD_LIMIT / 1048576} MB request limit.`
           : "Audio could not be saved. Please retry."));
       }
       if (!d?.audio) throw Error("The server returned an unexpected response. Please retry.");
@@ -115,7 +116,7 @@ export default function AudioPanel({onDirtyChange,onSaved,knownRevision=null,act
           <form className="theme-media-page theme-audio-form" onSubmit={save}>
             <section className="admin-editor theme-media-section"><h2>Music library</h2>
             <fieldset disabled={busy}>
-              <p>Up to 20 tracks, 5 MB per file. The complete theme, including map artwork, sprites and audio, must fit within 32 MB. Duplicate MIDI files are skipped.</p>
+              <p>Up to 20 tracks, 5 MB per file. Duplicate MIDI files are skipped.</p>
               {settings.audio.playlist.length>20 && <p role="alert">This library was saved with expanded limits. Remove tracks until 20 remain before saving. Existing tracks have been kept.</p>}
               <ul className="audio-track-list">
                 {settings.audio.playlist.map((track, i) => (

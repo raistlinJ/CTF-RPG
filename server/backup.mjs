@@ -1,4 +1,4 @@
-import { FULL_BACKUP_LIMIT } from "../lib/pack-limits.mjs";
+import { FULL_BACKUP_LIMIT, MAX_CHALLENGES } from "../lib/pack-limits.mjs";
 import { validateProgressionDependencies } from "../lib/challenge-dependencies.mjs";
 import { pointAwardSchema } from "./team-points.mjs";
 import { rewardsSchema } from "../lib/inventory.mjs";
@@ -63,7 +63,7 @@ export function validateSnapshot(input) {
       createdAt: z.string().datetime(),
       config: z.unknown(),
       theme: z.unknown().optional(),
-      challenges: z.array(z.unknown()).max(100),
+      challenges: z.array(z.unknown()).max(MAX_CHALLENGES),
       accounts: z.array(account).max(10000),
       deletedAccounts: z.array(z.object({username:z.string().regex(/^[a-z0-9_-]{3,24}$/), deleted_at:z.number().int().min(0)}).strict()).max(100000).default([]),
       chatHistorySettings: z.array(z.object({user:z.string(),cleared_through:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)}).strict()).max(10000).default([]),

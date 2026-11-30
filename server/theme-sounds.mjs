@@ -17,7 +17,7 @@ export async function handleThemeSounds(req, {db, user, platformAdmin, theme, th
   if (req.method === 'GET') return reply(state(theme, themeRevision));
   if (req.method !== 'POST') return reply({error:'Method not allowed.'}, 405);
   try {
-    if (Number(req.headers.get('content-length')) > THEME_UPLOAD_LIMIT) throw Error('Sound uploads must fit within the 32 MB theme limit.');
+    if (Number(req.headers.get('content-length')) > THEME_UPLOAD_LIMIT) throw Error(`Sound upload request exceeds ${THEME_UPLOAD_LIMIT / 1048576} MB.`);
     let next, staged = [];
     if (req.headers.get('content-type')?.startsWith('multipart/form-data')) {
       const form = await req.formData();
@@ -64,7 +64,7 @@ export async function handleThemeSounds(req, {db, user, platformAdmin, theme, th
       const length = staged.find(item => item.src === path)?.bytes.length ?? await assetSize(path, assetStore, readBaseAsset);
       if (length === null) throw Error(`Theme asset is unavailable: ${path}`);
       total += length;
-      if (total > THEME_PACK_LIMIT) throw Error('Theme images and audio exceed the 32 MB theme limit.');
+      if (total > THEME_PACK_LIMIT) throw Error(`Theme images and audio exceed the ${THEME_PACK_LIMIT / 1048576} MB theme pack limit.`);
     }
     for (const item of staged) await assetStore.put(item.key, item.bytes, item.type);
     const result = await db.prepare("INSERT INTO theme_catalog(id,payload,revision) SELECT 'active',?,1 WHERE COALESCE((SELECT revision FROM theme_catalog WHERE id='active'),0)=? ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=theme_catalog.revision+1 WHERE theme_catalog.revision=?").bind(JSON.stringify(next),themeRevision,themeRevision).run();

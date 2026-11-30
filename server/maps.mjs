@@ -6,7 +6,7 @@ import { createWorld, themePortals } from "../lib/world-data.mjs";
 import { parseTheme, themeAssetPaths, transportsSchema } from "../lib/theme-schema.mjs";
 import { commitCatalogs, themeContentValid, assertAsset, assetTypes } from "./packs.mjs";
 import { assetSize } from "./asset-size.mjs";
-import { THEME_PACK_LIMIT } from "../lib/pack-limits.mjs";
+import { IMAGE_FILE_LIMIT, MAP_UPLOAD_REQUEST_LIMIT, MAX_CHALLENGES, THEME_PACK_LIMIT } from "../lib/pack-limits.mjs";
 import { validateProgressionDependencies } from "../lib/challenge-dependencies.mjs";
 
 export async function updateMap(req, state) {
@@ -18,9 +18,9 @@ export async function updateMap(req, state) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > 5 * 1024 * 1024) {
+    if (size > MAP_UPLOAD_REQUEST_LIMIT) {
       await reader.cancel();
-      throw Error("Map upload exceeds 5 MB. Images must be at most 4 MB.");
+      throw Error(`Map upload exceeds ${MAP_UPLOAD_REQUEST_LIMIT / 1048576} MB. Images must be at most ${IMAGE_FILE_LIMIT / 1048576} MB.`);
     }
     chunks.push(value);
   }
@@ -152,8 +152,8 @@ export async function updateMap(req, state) {
     delete map.originalBackground;
   }
   if (image && typeof image.arrayBuffer === "function" && image.size) {
-    if (image.size > 4 * 1024 * 1024)
-      throw Error("Map image must be at most 4 MB.");
+    if (image.size > IMAGE_FILE_LIMIT)
+      throw Error(`Map image must be at most ${IMAGE_FILE_LIMIT / 1048576} MB.`);
     const ext = image.name.split(".").pop().toLowerCase();
     if (!["png", "jpg", "jpeg", "webp", "gif"].includes(ext))
       throw Error("Use a PNG, JPEG, WebP or GIF image.");
@@ -175,7 +175,7 @@ export async function updateMap(req, state) {
         })
         .strict(),
     )
-    .max(100)
+    .max(MAX_CHALLENGES)
     .parse(JSON.parse(String(form.get("moves") || "[]")));
   if (new Set(moves.map((m) => m.id)).size !== moves.length)
     throw Error("Duplicate challenge moves.");
@@ -215,7 +215,7 @@ export async function updateMap(req, state) {
     const size = path === imagePath ? imageBytes.length : await assetSize(path, state.store, state.readBaseAsset);
     if (size === null) throw Error(`Theme asset is unavailable: ${path}`);
     total += size;
-    if (total > THEME_PACK_LIMIT) throw Error('Theme assets exceed the 32 MB theme pack limit.');
+    if (total > THEME_PACK_LIMIT) throw Error(`Theme assets exceed the ${THEME_PACK_LIMIT / 1048576} MB theme pack limit.`);
   }
   if (imageBytes) {
     if (!state.store) throw Error('Asset storage is unavailable.');

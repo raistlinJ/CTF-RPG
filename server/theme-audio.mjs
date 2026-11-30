@@ -15,7 +15,7 @@ export async function handleThemeAudio(req, {db, user, platformAdmin, theme, the
   if (req.method==='GET') return reply({audio:{...theme.audio,playlist:current},maps:maps(theme),revision:themeRevision});
   if (req.method!=='POST') return reply({error:'Method not allowed.'},405);
   try {
-    if (Number(req.headers.get('content-length'))>THEME_UPLOAD_LIMIT) throw Error('Audio uploads must fit within the 32 MB theme pack limit.');
+    if (Number(req.headers.get('content-length'))>THEME_UPLOAD_LIMIT) throw Error(`Audio upload request exceeds ${THEME_UPLOAD_LIMIT / 1048576} MB.`);
     const form=await req.formData();
     const revision=Number(form.get('revision'));
     if (!form.has('revision') || !Number.isInteger(revision) || revision!==themeRevision) return reply({error:'The theme changed. Reload audio before saving.'},409);
@@ -42,7 +42,7 @@ export async function handleThemeAudio(req, {db, user, platformAdmin, theme, the
     for (const file of uploads) {
       if (typeof file==='string') throw Error('Choose MIDI files to upload.');
       if (!/\.midi?$/i.test(file.name) || file.size>5*1024*1024 || file.size<14) throw Error(`"${file.name}": choose a MIDI file up to 5 MB.`);
-      total+=file.size; if(total>THEME_PACK_LIMIT) throw Error('Audio exceeds the 32 MB theme pack limit.');
+      total+=file.size; if(total>THEME_PACK_LIMIT) throw Error(`Audio exceeds the ${THEME_PACK_LIMIT / 1048576} MB theme pack limit.`);
       const bytes=new Uint8Array(await file.arrayBuffer());
       try {
         assertAsset(bytes,'mid');
@@ -69,7 +69,7 @@ export async function handleThemeAudio(req, {db, user, platformAdmin, theme, the
     for(const path of themeAssetPaths(next)) {
       const length=staged.find(s=>s.path===path)?.bytes.length ?? await assetSize(path,assetStore,readBaseAsset);
       if(length===null) throw Error('A theme asset is unavailable.');
-      size+=length; if(size>THEME_PACK_LIMIT) throw Error('The map, sprites and audio together exceed the 32 MB theme pack limit.');
+      size+=length; if(size>THEME_PACK_LIMIT) throw Error(`The map, sprites and audio together exceed the ${THEME_PACK_LIMIT / 1048576} MB theme pack limit.`);
     }
     if(staged.length && !assetStore) throw Error('Audio storage is unavailable.');
     for(const s of staged) await assetStore.put(s.key,s.bytes,'audio/midi');

@@ -1,5 +1,5 @@
 import {assetSize} from './asset-size.mjs';
-import { THEME_PACK_LIMIT, THEME_UPLOAD_LIMIT } from "../lib/pack-limits.mjs";
+import { IMAGE_FILE_LIMIT, THEME_PACK_LIMIT, THEME_UPLOAD_LIMIT } from "../lib/pack-limits.mjs";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import { BOSS_STYLES, themeBossStyles } from '../lib/challenge-icon.mjs';
 import { parseTheme, themeAssetPaths } from '../lib/theme-schema.mjs';
@@ -25,7 +25,7 @@ export async function handleThemeMedia(req, { db, user, platformAdmin, theme, th
   if (req.method === 'GET') return reply(state(theme, themeRevision));
   if (req.method !== 'POST') return reply({ error: 'Method not allowed.' }, 405);
   try {
-    if (Number(req.headers.get('content-length')) > THEME_UPLOAD_LIMIT) throw Error('Images and the theme pack must fit within 32 MB.');
+    if (Number(req.headers.get('content-length')) > THEME_UPLOAD_LIMIT) throw Error(`Image upload request exceeds ${THEME_UPLOAD_LIMIT / 1048576} MB.`);
     let next, staged = [];
     if (req.headers.get('content-type')?.startsWith('multipart/form-data')) {
       const form = await req.formData();
@@ -39,7 +39,7 @@ export async function handleThemeMedia(req, { db, user, platformAdmin, theme, th
       for (const file of files) {
         if (typeof file === 'string') throw Error('Choose image files to upload.');
         const match = imageExtension.exec(file.name);
-        if (!match || file.size < 16 || file.size > 4 * 1024 * 1024) throw Error(`"${file.name}": choose a PNG, JPEG, WebP, or GIF image up to 4 MB.`);
+        if (!match || file.size < 16 || file.size > IMAGE_FILE_LIMIT) throw Error(`"${file.name}": choose a PNG, JPEG, WebP, or GIF image up to ${IMAGE_FILE_LIMIT / 1048576} MB.`);
         const ext = match[1].toLowerCase();
         const bytes = new Uint8Array(await file.arrayBuffer());
         try { assertAsset(bytes, ext); } catch { throw Error(`"${file.name}" is not a valid ${ext.toUpperCase()} image.`); }
@@ -124,7 +124,7 @@ export async function handleThemeMedia(req, { db, user, platformAdmin, theme, th
       const length = staged.find(item => item.src === path)?.bytes.length ?? await assetSize(path, assetStore, readBaseAsset);
       if (length === null) throw Error(`Theme image is unavailable: ${path}`);
       size += length;
-      if (size > THEME_PACK_LIMIT) throw Error('Theme images and audio exceed the 32 MB theme pack limit.');
+      if (size > THEME_PACK_LIMIT) throw Error(`Theme images and audio exceed the ${THEME_PACK_LIMIT / 1048576} MB theme pack limit.`);
     }
     for (const item of staged) await assetStore.put(item.key, item.bytes, item.type);
     const result = await db.prepare("INSERT INTO theme_catalog(id,payload,revision) SELECT 'active',?,1 WHERE COALESCE((SELECT revision FROM theme_catalog WHERE id='active'),0)=? ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=theme_catalog.revision+1 WHERE theme_catalog.revision=?").bind(JSON.stringify(next), themeRevision, themeRevision).run();

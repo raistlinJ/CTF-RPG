@@ -1,4 +1,4 @@
-import {CTFD_UPLOAD_ZIP_LIMIT,CTFD_IMPORT_REQUEST_LIMIT} from '../lib/pack-limits.mjs';
+import {CTFD_UPLOAD_ZIP_LIMIT,CTFD_IMPORT_REQUEST_LIMIT,MAX_CHALLENGES} from '../lib/pack-limits.mjs';
 import {CTFD_PREPARATION_FILE,ctfdUploadPath} from '../lib/ctfd-prepare.mjs';
 import {ctfdTable as table} from '../lib/ctfd-table.mjs';
 import { challengeTiles } from "../lib/challenge-icon.mjs";
@@ -61,7 +61,7 @@ async function plan(entries,digest,options,{db,config,theme,themeRevision,challe
   const points=Number(row.value);if(!Number.isInteger(points)||points<0||points>10000)throw Error(name+': points must fit the supported 0–10,000 range.');
   const skipped=dependency.known.filter(parent=>!placed.has(parent));
   if(skipped.length){excluded.push({id:prefix+cid,object:name,reason:'Prerequisite not imported: '+skipped.map(parent=>String(dependencyPlan.source.get(parent).name||parent)).join(', ')+'.'});continue;}
-  if(challenges.length+newChallenges.length>=100){excluded.push({id:prefix+cid,object:name,reason:'The catalog limit of 100 challenges has been reached.'});continue;}
+  if(challenges.length+newChallenges.length>=MAX_CHALLENGES){excluded.push({id:prefix+cid,object:name,reason:`The catalog limit of ${MAX_CHALLENGES} challenges has been reached.`});continue;}
   const position=spaces.pop();if(!position){excluded.push({id:prefix+cid,object:name,reason:'No free reachable map tile.'});continue;}
   const downloads=[],sourceFiles=files.filter(f=>String(f.challenge_id)===cid);let text=String(row.description||name);
   const omit=(location,reason)=>{review=true;notes.push('Attachment omitted: '+location+' — '+reason);omittedAttachments.push({challenge:name,location,reason});};

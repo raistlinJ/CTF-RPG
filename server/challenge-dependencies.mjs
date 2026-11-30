@@ -2,14 +2,15 @@ import { challengeTiles } from "../lib/challenge-icon.mjs";
 import { entityOccupiesTile } from '../lib/entity-footprint.mjs';
 import { z } from "zod";
 import { entityReference } from "../lib/challenge-dependencies.mjs";
-import { entitiesSchema } from "../lib/non-player-entities.mjs";
+import { entitiesSchema, MAX_ENTITIES } from "../lib/non-player-entities.mjs";
+import { MAX_CHALLENGES } from "../lib/pack-limits.mjs";
 import { parseTheme } from "../lib/theme-schema.mjs";
 import { themeContentValid } from "./packs.mjs";
 const reply = (body, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const schema = z.object({
   revision: z.number().int().min(0),
   themeRevision: z.number().int().min(0),
-  dependencies: z.array(z.object({ id: z.string(), dependsOn: z.array(z.string()).max(199) }).strict()).max(200),
+  dependencies: z.array(z.object({ id: z.string(), dependsOn: z.array(z.string()).max(199) }).strict()).max(MAX_CHALLENGES + MAX_ENTITIES),
   entities: entitiesSchema.optional(),
 }).strict();
 const preview = (text = "") => {
