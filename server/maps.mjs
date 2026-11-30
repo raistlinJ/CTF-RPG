@@ -3,7 +3,7 @@ import { lockSchema } from "../lib/inventory.mjs";
 import { entitiesSchema } from "../lib/non-player-entities.mjs";
 import { challengeLocationAvailable } from "../lib/challenge-placement.mjs";
 import { createWorld, themePortals } from "../lib/world-data.mjs";
-import { parseTheme, themeAssetPaths } from "../lib/theme-schema.mjs";
+import { parseTheme, themeAssetPaths, transportsSchema } from "../lib/theme-schema.mjs";
 import { commitCatalogs, themeContentValid, assertAsset, assetTypes } from "./packs.mjs";
 import { assetSize } from "./asset-size.mjs";
 import { THEME_PACK_LIMIT } from "../lib/pack-limits.mjs";
@@ -94,20 +94,7 @@ export async function updateMap(req, state) {
     if (restoring && !Object.hasOwn(patch, "originalBackground"))
       delete next.world.maps[index].originalBackground;
     if (form.has("transports")) {
-      const requested = z
-        .array(
-          z
-            .object({
-              id: z.string(),
-              map: z.string(),
-              location: z.object({ x: z.number(), y: z.number() }).strict(),
-              to: z.string(),
-              lock: lockSchema.nullable().optional(),
-            })
-            .strict(),
-        )
-        .max(200)
-        .parse(JSON.parse(String(form.get("transports"))));
+      const requested = transportsSchema.parse(JSON.parse(String(form.get("transports"))));
       const before = state.theme.world.transports || [];
       if (
         JSON.stringify(requested.filter((t) => t.map !== patch.id)) !==

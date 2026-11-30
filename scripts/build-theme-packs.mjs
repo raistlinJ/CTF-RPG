@@ -9,6 +9,7 @@ import { challengeLocationAvailable } from "../lib/challenge-placement.mjs";
 import { validateProgressionDependencies } from "../lib/challenge-dependencies.mjs";
 import { zipSync, strToU8 } from "fflate";
 import { stringify } from "yaml";
+import studentBranches from "../themes/student-branches/theme.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 mkdirSync(resolve(root, "theme-packs"), { recursive: true });
 const read = path => readFileSync(resolve(root,path),"utf8");
@@ -31,3 +32,6 @@ for (const name of ["north-pole", "agentic-circuit", "halloween", "solstice-vang
   pack(name + "-demo-theme","theme.yaml",demoTheme,themeAssetPaths(demoTheme));
   pack(name + "-demo-content","content.yaml",{format:"quest-content",version:1,challenges},[...new Set(challenges.flatMap(c=>[...c.downloads.map(d=>d.url),c.discoveryVideo,c.solveVideo]).filter(p=>p?.startsWith("/")))]);
 }
+const studentTheme = parseTheme(studentBranches);
+pack("student-branches-theme", "theme.yaml", studentTheme, themeAssetPaths(studentTheme));
+pack("student-branches-content", "content.yaml", { format: "quest-content", version: 1, challenges: [] }, []);

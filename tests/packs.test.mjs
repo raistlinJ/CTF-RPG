@@ -186,6 +186,72 @@ function form(file, state, paired) {
     );
   return f;
 }
+
+test("student branch packs import an empty catalog and six independent eight-map routes", async (t) => {
+  const { sqlite, client } = setup();
+  t.after(() => sqlite.close());
+  const admin = client();
+  await admin("/api/auth", {
+    mode: "login",
+    username: "teacher",
+    password: "teacher-password",
+    hero: "web",
+  });
+  const before = (await admin("/api/admin/packs")).data;
+  assert.ok(before.challengeCount > 0);
+  const result = await admin("/api/admin/packs?kind=theme", form(
+    readFileSync("theme-packs/student-branches-theme.zip"),
+    before,
+    readFileSync("theme-packs/student-branches-content.zip"),
+  ));
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  assert.equal((await admin("/api/admin/packs")).data.challengeCount, 0);
+
+  const { theme: { world } } = (await admin("/api/config")).data;
+  const engine = createWorld(world);
+  const hub = world.startMap;
+  const links = world.transports.filter(link => link.map === hub);
+  assert.equal(world.maps.length, 55);
+  assert.equal(world.transports.length, 54);
+  assert.equal(engine.portals.length, 0);
+  assert.deepEqual(engine.transportTiles(hub).map(tile => tile.label), ["MK", "AA", "JM", "HT", "AY", "JA"]);
+  const visited = new Set([hub]);
+  const enter = (link, travel = []) => {
+    const { x, y } = link.location;
+    const direction = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) =>
+      engine.canPlaceChallenge(link.map, x - dx, y - dy),
+    );
+    assert.ok(direction, `No approach for ${link.id}`);
+    const [dx, dy] = direction;
+    const arrived = engine.step({ map: link.map, pos: { x: x - dx, y: y - dy }, travel }, dx, dy);
+    assert.equal(arrived.map, link.to);
+    assert.equal(visited.has(arrived.map), false);
+    visited.add(arrived.map);
+    return arrived;
+  };
+  for (const entrance of links) {
+    const branch = enter(entrance);
+    assert.ok(engine.mapName(branch.map).startsWith(`${entrance.label} `));
+    const destinations = world.transports.filter(link => link.map === branch.map);
+    assert.equal(destinations.length, 8);
+    for (const [index, link] of destinations.entries()) {
+      const destination = enter(link, branch.travel);
+      assert.equal(link.label, `${entrance.label}${index + 1}`);
+      assert.ok(engine.mapName(destination.map).startsWith(`${entrance.label} `));
+      const { x, y } = destination.pos;
+      const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) =>
+        engine.canPlaceChallenge(destination.map, x + dx, y + dy),
+      );
+      const steppedOff = engine.step(destination, dx, dy);
+      const returned = engine.step(steppedOff, -dx, -dy);
+      assert.equal(returned.map, branch.map);
+      assert.deepEqual(returned.pos, link.location);
+      assert.deepEqual(returned.travel, branch.travel);
+    }
+  }
+  assert.equal(visited.size, world.maps.length);
+});
+
 test("admin-only separate packs, paired world/content changes, assets, roundtrip and full restoration", async () => {
   const { sqlite, config, files, client } = setup(),
     admin = client(),
@@ -897,6 +963,7 @@ test("admin transports persist, reserve challenge tiles, export/import and resto
     map: "island",
     location: { x: 18, y: 21 },
     to: "lodge",
+    label: "IL",
   };
   const before = files.size;
   const bad = await admin(

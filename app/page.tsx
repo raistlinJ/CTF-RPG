@@ -447,9 +447,15 @@ export function World({
       ctx.lineWidth = 2;
       ctx.strokeRect(p.x * t + 2, p.y * t + 2, t - 4, t - 4);
       ctx.fillStyle = "#eee1ff";
-      ctx.font = "bold 17px Arial";
+      ctx.font = p.label ? "bold 10px Arial" : "bold 17px Arial";
       ctx.textAlign = "center";
-      ctx.fillText("⇄", p.x * t + 12, p.y * t + 18);
+      if (p.label && p.lock) {
+        ctx.strokeStyle = "#102532";
+        ctx.strokeText(p.label, p.x * t + 12, p.y * t - 2, t - 6);
+        ctx.fillText(p.label, p.x * t + 12, p.y * t - 2, t - 6);
+      } else {
+        ctx.fillText(p.label || "⇄", p.x * t + 12, p.y * t + (p.label ? 15 : 18), t - 6);
+      }
     }
     for (const p of [...portalTiles(map).map(p => ({...p,...p.location})), ...transportTiles(map)]) {
       if (!p.lock) continue;

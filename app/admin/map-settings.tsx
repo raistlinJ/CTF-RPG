@@ -35,6 +35,7 @@ type Transport = {
   location: { x: number; y: number };
   to: string;
   lock?: TransportLock | null;
+  label?: string;
 };
 type PortalOverride = {
   id: string;
@@ -216,9 +217,10 @@ export default function MapSettings({
     [world, mapId, map, ground, transports, portalOverrides, entities],
   );
   const engine = useMemo(() => createWorld(preview), [preview]);
+  const selectedCustomTransport = transports.find(t => `transport:${t.id}` === selectedTransport);
   const selectedLink = selectedTransport.startsWith("portal:")
     ? engine.portals.find(p => p.id === selectedTransport.slice(7))
-    : transports.find(t => t.id === selectedTransport.slice(10));
+    : selectedCustomTransport;
   const selectedLock = (selectedTransport ? selectedLink?.lock || null : newLock) as TransportLock | null;
   const placements = useMemo(
     () =>
@@ -387,7 +389,7 @@ export default function MapSettings({
       }
       for (const p of [
         ...engine.transportTiles(mapId),
-        ...engine.portals.filter((p) => p.map === mapId).map((p) => p.location),
+        ...engine.portals.filter((p) => p.map === mapId).map((p) => ({ ...p.location, label: undefined })),
       ]) {
         ctx.fillStyle = "#9b8bff66";
         ctx.fillRect(p.x * 24 + 2, p.y * 24 + 2, 20, 20);
@@ -395,9 +397,9 @@ export default function MapSettings({
         ctx.lineWidth = 2;
         ctx.strokeRect(p.x * 24 + 2, p.y * 24 + 2, 20, 20);
         ctx.fillStyle = "#eee1ff";
-        ctx.font = "bold 17px Arial";
+        ctx.font = p.label ? "bold 10px Arial" : "bold 17px Arial";
         ctx.textAlign = "center";
-        ctx.fillText("⇄", p.x * 24 + 12, p.y * 24 + 18);
+        ctx.fillText(p.label || "⇄", p.x * 24 + 12, p.y * 24 + (p.label ? 15 : 18), 18);
       }
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2;
@@ -927,6 +929,13 @@ export default function MapSettings({
                   ))}
               </select>
             </label>
+            {selectedCustomTransport && <label>Marker label
+              <input maxLength={3} value={selectedCustomTransport.label || ""} onChange={e => {
+                const label = e.target.value.trim() || undefined;
+                rememberTransport();
+                setTransports(ts => ts.map(t => t.id === selectedCustomTransport.id ? { ...t, label } : t));
+              }} />
+            </label>}
             <label>Lock requirement
               <select aria-label="Lock requirement" value={selectedLock?.type || "none"} onChange={e => editLock(e.target.value === "key" ? {type:"key",color:"red"} : e.target.value === "incantation" ? {type:"incantation",phrase:""} : null)}>
                 <option value="none">No lock</option>

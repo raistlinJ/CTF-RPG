@@ -199,7 +199,7 @@ To unlock a later challenge when the player speaks to this guide, add `dependsOn
 
 ### Transport tiles
 
-Open **Theme → Maps & transport → Transport**, choose a different destination map, and click a free reachable tile. **Save map** activates the link; **Remove** deletes it, while **Reset** discards pending edits. Transport tiles appear purple with a double arrow in the editor and game.
+Open **Theme → Maps & transport → Transport**, choose a different destination map, and click a free reachable tile. **Save map** activates the link; **Remove** deletes it, while **Reset** discards pending edits. Transport tiles appear purple with a double arrow in the editor and game. Select a transport and enter a **Marker label** of up to three characters to display a label in place of the arrow.
 
 Touching a transport takes the player to the destination map's current spawn. That spawn becomes the return tile: step off it and back onto it to return to the exact source stairway used to arrive. Arrival itself never triggers another transport, so there is no immediate bounce; step away from a stair and back onto it to travel again. Several transports can share a destination, including multiple links from the same map, and the player returns to the specific stair they used. Nested trips remember up to 30 recent transport journeys during the current expedition. Travel history clears on login/reload or a normal building doorway transition. If the source stair is removed during a trip, the source map's spawn provides a fallback.
 
@@ -214,6 +214,7 @@ world:
       map: town
       location: {x: 19, y: 20}
       to: castle
+      label: RC
 ```
 
 Upward arrivals follow the destination map's spawn setting; return arrivals follow the source stair's location. **Undo last save** restores the map and the transport links edited in that save.
@@ -236,4 +237,4 @@ Map IDs match the active theme; tile coordinates are zero-based on the 40 × 28 
 
 Under **Bosses**, give **Add a boss appearance** a name and image. It becomes a choice in the challenge editor’s **Boss appearance** dropdown and uses the challenge’s selected 1 × 1, 2 × 2 or 3 × 3 allocation. A theme supports up to 30 custom bosses in addition to the six built-in styles. Theme YAML stores their stable `boss-...` IDs and labels in `bosses`, and their images in `bossSprites`; content references that ID in `bossStyle`. A content pack used with a theme missing its custom appearance retains the reference and displays a classic fallback until that appearance is supplied or changed.
 
-Under **Map artwork**, **Add a map location** creates a real map from a name and image. Each new location has a 40 × 28 walkable grid, a center spawn at (20,14), and no predefined building doorway. Open **Edit ground, spawn & transport** to paint blocked areas and set the spawn. Create a transport from an accessible map to connect the new location; players can step off the destination spawn and back onto it to return. Add challenges to the location in the challenge editor. Themes support up to 30 maps, including their starting map and interiors. Existing artwork assignments preserve map geometry; **Reset original artwork** remains available for replaced backgrounds. Theme packs and full backups retain the new appearances, boss IDs/images, maps, ground and transports.
+Under **Map artwork**, **Add a map location** creates a real map from a name and image. Each new location has a 40 × 28 walkable grid, a center spawn at (20,14), and no predefined building doorway. Open **Edit ground, spawn & transport** to paint blocked areas and set the spawn. Create a transport from an accessible map to connect the new location; players can step off the destination spawn and back onto it to return. Add challenges to the location in the challenge editor. Themes support up to 60 maps, including their starting map and interiors. Existing artwork assignments preserve map geometry; **Reset original artwork** remains available for replaced backgrounds. Theme packs and full backups retain the new appearances, boss IDs/images, maps, ground and transports.
