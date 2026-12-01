@@ -238,7 +238,7 @@ test("100 maps and 500 challenges work through pack imports, dependencies, bulk 
   assert.equal(snapshot.challenges.length, 500);
 });
 
-test("student branch packs import an empty catalog and six independent eight-map routes", async (t) => {
+test("student branch packs import an empty catalog with six student branches and a Misc branch", async (t) => {
   const { sqlite, client } = setup();
   t.after(() => sqlite.close());
   const admin = client();
@@ -262,10 +262,11 @@ test("student branch packs import an empty catalog and six independent eight-map
   const engine = createWorld(world);
   const hub = world.startMap;
   const links = world.transports.filter(link => link.map === hub);
-  assert.equal(world.maps.length, 55);
-  assert.equal(world.transports.length, 54);
+  const branchNames = { MK: "MK", AA: "AA", JM: "JM", HT: "HT", AY: "AY", JA: "JA", MSC: "Misc" };
+  assert.equal(world.maps.length, 64);
+  assert.equal(world.transports.length, 63);
   assert.equal(engine.portals.length, 0);
-  assert.deepEqual(engine.transportTiles(hub).map(tile => tile.label), ["MK", "AA", "JM", "HT", "AY", "JA"]);
+  assert.deepEqual(engine.transportTiles(hub).map(tile => tile.label), Object.keys(branchNames));
   const visited = new Set([hub]);
   const enter = (link, travel = []) => {
     const { x, y } = link.location;
@@ -282,13 +283,14 @@ test("student branch packs import an empty catalog and six independent eight-map
   };
   for (const entrance of links) {
     const branch = enter(entrance);
-    assert.ok(engine.mapName(branch.map).startsWith(`${entrance.label} `));
+    const name = branchNames[entrance.label];
+    assert.ok(engine.mapName(branch.map).startsWith(`${name} `));
     const destinations = world.transports.filter(link => link.map === branch.map);
     assert.equal(destinations.length, 8);
     for (const [index, link] of destinations.entries()) {
       const destination = enter(link, branch.travel);
-      assert.equal(link.label, `${entrance.label}${index + 1}`);
-      assert.ok(engine.mapName(destination.map).startsWith(`${entrance.label} `));
+      assert.equal(link.label, `${entrance.label.slice(0, 2)}${index + 1}`);
+      assert.ok(engine.mapName(destination.map).startsWith(`${name} `));
       const { x, y } = destination.pos;
       const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) =>
         engine.canPlaceChallenge(destination.map, x + dx, y + dy),
