@@ -102,12 +102,12 @@ test("team cards aggregate net scores; each admin switch is enforced in student 
   const s = setup();
   try {
     const { admin, a, mate, ta, tb } = await prepare(s);
-    await a("/api/game", { id: "lantern", action: "hint", hintId: "multiply" });
     await a("/api/game", { id: "lantern", answer: "24" });
+    assert.equal((await a("/api/game", { id: "bell", action: "hint", hintId: "sequence" })).status, 200);
     await mate("/api/game", { id: "lantern", answer: "24" });
     let cards = await a("/api/team-social");
     assert.equal(cards.status, 200);
-    assert.equal(cards.data.teams.find((t) => t.id === ta.id).score, 90);
+    assert.equal(cards.data.teams.find((t) => t.id === ta.id).score, 85);
     assert.equal(cards.data.teams.find((t) => t.id === tb.id).score, 0);
     assert.equal((await a("/api/admin/team-social")).status, 403);
     assert.equal((await s.client()("/api/team-social")).status, 401);

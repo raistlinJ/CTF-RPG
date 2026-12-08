@@ -168,7 +168,7 @@ test('Agentic Circuit can upload images past 8 MB and export/import the expanded
  }finally{sqlite.close();}
 });
 
-test('appearance catalogs add playable and non-playable looks, custom bosses and standalone map locations with export/import support',async()=>{
+test('new appearances, bosses and maps save uploaded artwork together and retain it in exports',async()=>{
  const {createWorld}=await import('../lib/world-data.mjs');
  const {themeBossStyles}=await import('../lib/challenge-icon.mjs');
  const {validateSnapshot}=await import('../server/backup.mjs');
@@ -181,14 +181,35 @@ test('appearance catalogs add playable and non-playable looks, custom bosses and
   const send=(path,body)=>api(new Request('https://quest.test'+path,{method:'POST',headers:{Origin:'https://quest.test','Content-Type':'application/json'},body:JSON.stringify(body)}));
   const initial=await(await api(new Request(url))).json();
   const payload={action:'assign',revision:initial.revision,characterSprites:{},bossSprites:{},mapBackgrounds:{},
-   newAppearances:[{name:'Student look',appearanceFor:'player',sprite:'/sprites/web.png'},{name:'Guide look',appearanceFor:'entity',sprite:'/sprites/web.png'}],
-   newBosses:[{name:'Gateway guardian',sprite:'/sprites/boss-frost.png'}],newMaps:[{name:'Server room',background:'/sprites/boss-frost.png'}]};
-  assert.equal((await guest(new Request(url,{method:'POST',headers:{Origin:'https://quest.test','Content-Type':'application/json'},body:JSON.stringify(payload)}))).status,401);
-  const response=await send('/api/admin/theme-media',payload),saved=await response.json();assert.equal(response.status,200,JSON.stringify(saved));
+   newAppearances:[{name:'Student look',appearanceFor:'player',uploadIndex:0},{name:'Guide look',appearanceFor:'entity',uploadIndex:1}],
+   newBosses:[{name:'Gateway guardian',uploadIndex:2}],newMaps:[{name:'Server room',uploadIndex:3}]};
+  const spriteBytes=readFileSync('public/sprites/web.png'), mapBytes=readFileSync('public/sprites/boss-frost.png');
+  const uploadRequest=(assignment, background=mapBytes)=>{
+   const form=new FormData();
+   form.set('assignment',JSON.stringify(assignment));
+   form.append('files',new File([spriteBytes],'player.png'));
+   form.append('files',new File([spriteBytes],'guide.png'));
+   form.append('files',new File([mapBytes],'boss.png'));
+   form.append('files',new File([background],'map.png'));
+   return new Request(url,{method:'POST',headers:{Origin:'https://quest.test'},body:form});
+  };
+  assert.equal((await guest(uploadRequest(payload))).status,401);
+  assert.equal((await api(uploadRequest(payload,Buffer.alloc(16)))).status,400);
+  assert.equal((await api(uploadRequest({...payload,newMaps:[{name:'Server room',uploadIndex:4}]}))).status,400);
+  assert.equal((await api(uploadRequest({...payload,newMaps:[]}))).status,400);
+  assert.equal(files.size,0);
+  assert.deepEqual(await(await api(new Request(url))).json(),initial);
+  const response=await api(uploadRequest(payload)),saved=await response.json();assert.equal(response.status,200,JSON.stringify(saved));
+  assert.equal(saved.revision,initial.revision+1);
+  assert.equal(saved.uploaded,2,'identical image bytes are stored once');
+  assert.equal((await api(uploadRequest(payload))).status,409);
   assert.equal(saved.characters.find(c=>c.name==='Student look').appearanceFor,'player');assert.equal(saved.characters.find(c=>c.name==='Guide look').appearanceFor,'entity');
+  for(const name of ['Student look','Guide look']) assert.deepEqual(files.get(saved.characters.find(c=>c.name===name).sprite.split('/').at(-1)),new Uint8Array(spriteBytes));
   assert.equal(saved.adminSprite,null,'admin wizard stays reserved');
-  const boss=saved.bosses[0];assert.match(boss.id,/^boss-/);assert.equal(boss.label,'Gateway guardian');assert.equal(saved.bossSprites[boss.id],'/sprites/boss-frost.png');
+  const boss=saved.bosses[0];assert.match(boss.id,/^boss-/);assert.equal(boss.label,'Gateway guardian');
   const map=saved.maps.find(m=>m.name==='Server room');assert.ok(map);
+  assert.equal(saved.bossSprites[boss.id],map.background);
+  assert.deepEqual(files.get(map.background.split('/').at(-1)),new Uint8Array(mapBytes));
   let state=await(await api(new Request('https://quest.test/api/admin/challenges'))).json();
   assert.equal(state.theme.world.buildings.length,initial.maps.length-1);
   const location=state.theme.world.maps.find(m=>m.id===map.id);assert.equal(location.exit,null);assert.equal(location.ground.length,1120);assert.deepEqual(location.spawn,{x:20,y:14});
@@ -211,7 +232,9 @@ test('appearance catalogs add playable and non-playable looks, custom bosses and
   assert.equal((await player('/api/config')).data.theme.bossSprites[boss.id],state.theme.bossSprites[boss.id]);
   const themeExport=await api(new Request('https://quest.test/api/admin/packs?kind=theme'));assert.equal(themeExport.status,200);const themeBytes=new Uint8Array(await themeExport.arrayBuffer());
   const contentExport=await api(new Request('https://quest.test/api/admin/packs?kind=content'));assert.equal(contentExport.status,200);const contentBytes=new Uint8Array(await contentExport.arrayBuffer());
-  const packed=parseTheme(parse(strFromU8(unzipSync(themeBytes)['theme.yaml'])));assert.deepEqual(packed.bosses,[boss]);assert.ok(packed.world.maps.some(m=>m.id===map.id));
+  const packedFiles=unzipSync(themeBytes);
+  const packed=parseTheme(parse(strFromU8(packedFiles['theme.yaml'])));assert.deepEqual(packed.bosses,[boss]);assert.ok(packed.world.maps.some(m=>m.id===map.id));
+  assert.deepEqual(packedFiles['assets'+map.background],new Uint8Array(mapBytes));
   const backup=await api(new Request('https://quest.test/api/admin/backup'));assert.equal(backup.status,200);const entries=unzipSync(new Uint8Array(await backup.arrayBuffer()));
   const snapshot=validateSnapshot(JSON.parse(strFromU8(entries['backup.json'])));assert.deepEqual(snapshot.theme.bosses,[boss]);assert.ok(snapshot.theme.world.maps.some(m=>m.id===map.id));
   const other=new DatabaseSync(':memory:');initializeSchema(other);try{

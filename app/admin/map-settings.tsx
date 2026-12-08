@@ -399,7 +399,7 @@ export default function MapSettings({
         ctx.fillStyle = "#eee1ff";
         ctx.font = p.label ? "bold 10px Arial" : "bold 17px Arial";
         ctx.textAlign = "center";
-        ctx.fillText(p.label || "⇄", p.x * 24 + 12, p.y * 24 + (p.label ? 15 : 18), 18);
+        ctx.fillText(p.label || "⇄", p.x * 24 + 12, p.y * 24 + (p.label && p.label.length > 3 ? -2 : p.label ? 15 : 18), p.label && p.label.length > 3 ? 88 : 18);
       }
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2;

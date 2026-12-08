@@ -1,0 +1,2153 @@
+[
+  {
+    "id": "ja-volatility-01",
+    "map": "ja-latverian-offices",
+    "object": "01 · Unapproved Updater",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 12,
+      "y": 10
+    },
+    "region": "JA · Memory Desk · Easy",
+    "text": "Doom's updater is a child of winter-sync in the captured memory. Use Volatility 3 to find its PID.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/ja-memory.elf`. OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel 5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "npe:ja-bill:briefing"
+    ],
+    "flags": [
+      "FLAG{715}"
+    ],
+    "caseSensitive": true,
+    "points": 1,
+    "hints": [
+      {
+        "id": "volatility-1-first",
+        "label": "First clue",
+        "text": "Run linux.pslist.PsList and compare the PID and PPID columns for winter-sync and doom-update.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "volatility-1-second",
+        "label": "Stronger clue",
+        "text": "Run linux.pslist.PsList and read the PID on the doom-update row under winter-sync.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [
+        "red"
+      ],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-volatility-02",
+    "map": "ja-latverian-offices",
+    "object": "02 · Updater's Remote End",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 20,
+      "y": 10
+    },
+    "region": "JA · Memory Desk · Easy-medium",
+    "text": "Correlate the process list with socket data. Which remote IPv4 address belongs to doom-update?\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/ja-memory.elf`. OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel 5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-volatility-01"
+    ],
+    "flags": [
+      "FLAG{198.51.100.73}"
+    ],
+    "caseSensitive": true,
+    "points": 2,
+    "hints": [
+      {
+        "id": "volatility-2-first",
+        "label": "First clue",
+        "text": "Match doom-update's PID between linux.pslist.PsList and linux.sockstat.Sockstat; inspect Destination Addr.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "volatility-2-second",
+        "label": "Stronger clue",
+        "text": "The updater's PID is 715. In linux.sockstat.Sockstat, read its Destination Addr rather than Source Addr.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-volatility-03",
+    "map": "ja-latverian-offices",
+    "object": "03 · Encoded Mistletoe Command",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 28,
+      "y": 14
+    },
+    "region": "JA · Memory Desk · Medium",
+    "text": "Find giftledger's mistletoe-cmd child. Decode its -EncodedCommand as Base64 UTF-16LE and submit the flag.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/ja-memory.elf`. OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel 5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-volatility-02"
+    ],
+    "flags": [
+      "FLAG{IRON_MISTLETOE}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "volatility-3-first",
+        "label": "First clue",
+        "text": "Use linux.pstree.PsTree to identify the child and linux.psaux.PsAux to read its complete arguments.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "volatility-3-second",
+        "label": "Stronger clue",
+        "text": "The giftledger child is mistletoe-cmd. Decode its -EncodedCommand from linux.psaux.PsAux using UTF-16LE.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-volatility-04",
+    "map": "ja-latverian-offices",
+    "object": "04 · Ribbon in Memory",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 12,
+      "y": 18
+    },
+    "region": "JA · Memory Desk · Medium-hard",
+    "text": "Find ribbon's anonymous writable and executable memory region with Volatility 3. Decode its hex preview as ASCII after the NOP bytes.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/ja-memory.elf`. OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel 5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-volatility-03"
+    ],
+    "flags": [
+      "FLAG{RIBBON_INJECT}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "volatility-4-first",
+        "label": "First clue",
+        "text": "Run linux.malware.malfind.Malfind and inspect ribbon's rwx mapping.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "volatility-4-second",
+        "label": "Stronger clue",
+        "text": "Use ribbon's rwx Anonymous Mapping in linux.malware.malfind.Malfind. Skip the 90 90 prefix; hex 46 4c 41 47 begins FLAG.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-volatility-05",
+    "map": "ja-latverian-offices",
+    "object": "05 · Sealed Star File",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 28,
+      "y": 18
+    },
+    "region": "JA · Memory Desk · Hard",
+    "text": "The archive-worker process holds many files open. Find the sealed STAR-TRUCE file with Volatility 3, recover its cached contents, and submit its SEAL value.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/ja-memory.elf`. OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel 5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-volatility-04"
+    ],
+    "flags": [
+      "FLAG{STAR_TRUCE_42}"
+    ],
+    "caseSensitive": true,
+    "points": 7,
+    "hints": [
+      {
+        "id": "volatility-5-first",
+        "label": "First clue",
+        "text": "Run linux.lsof.Lsof to identify the full path, then linux.pagecache.InodePages --find with --dump to recover the text.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "volatility-5-second",
+        "label": "Stronger clue",
+        "text": "In linux.lsof.Lsof, archive-worker has STAR-TRUCE-42.txt open. Recover it with linux.pagecache.InodePages --find and --dump.",
+        "cost": 3,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-wireshark-01",
+    "map": "ja-orbital-labs",
+    "object": "01 · Sleigh DNS Call",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 16,
+      "y": 10
+    },
+    "region": "JA · Packet Watch · Easy",
+    "text": "Which queried DNS name is the Holiday Star relay, rather than a health check or backup? Submit the hostname inside FLAG braces.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/wireshark-01.pcap`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-volatility-01"
+    ],
+    "flags": [
+      "FLAG{star-relay.doomstadt.test}"
+    ],
+    "caseSensitive": true,
+    "points": 1,
+    "hints": [
+      {
+        "id": "wireshark-1-first",
+        "label": "First clue",
+        "text": "Filter on dns and inspect query names.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "wireshark-1-second",
+        "label": "Stronger clue",
+        "text": "The relay query is frame 2; inspect its dns.qry.name field.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-wireshark-02",
+    "map": "ja-orbital-labs",
+    "object": "02 · Dispatch Header",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 8,
+      "y": 18
+    },
+    "region": "JA · Packet Watch · Easy-medium",
+    "text": "Inspect HTTP requests. Submit the exact X-Holiday-Route header value from /dispatch.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/wireshark-02.pcap`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-wireshark-01"
+    ],
+    "flags": [
+      "FLAG{SLEIGH_ROUTE_7}"
+    ],
+    "caseSensitive": true,
+    "points": 2,
+    "hints": [
+      {
+        "id": "wireshark-2-first",
+        "label": "First clue",
+        "text": "Filter http and expand the request headers for /dispatch.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "wireshark-2-second",
+        "label": "Stronger clue",
+        "text": "The /dispatch request is the second HTTP packet. Its X-Holiday-Route field contains the value to submit.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-wireshark-03",
+    "map": "ja-orbital-labs",
+    "object": "03 · Vault SNI",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 16,
+      "y": 18
+    },
+    "region": "JA · Packet Watch · Medium",
+    "text": "Many TLS ClientHello messages appear. Submit the production winter vault SNI hostname inside FLAG braces; ignore staging and decoy names.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/wireshark-03.pcap`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-wireshark-02"
+    ],
+    "flags": [
+      "FLAG{vault.winter.latveria.test}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "wireshark-3-first",
+        "label": "First clue",
+        "text": "Filter tls.handshake.extensions_server_name and compare SNI hostnames across flows.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "wireshark-3-second",
+        "label": "Stronger clue",
+        "text": "Narrow to TLS traffic from 10.24.12.8 to 198.51.100.44:443; inspect the production vault SNI, not staging names.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [
+        "blue"
+      ],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-wireshark-04",
+    "map": "ja-orbital-labs",
+    "object": "04 · Split Snowstar TXT",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 24,
+      "y": 18
+    },
+    "region": "JA · Packet Watch · Medium-hard",
+    "text": "The current star key is split across TXT answers for star-key.doomstadt.test and star-key-2.doomstadt.test. Join their part=1 and part=2 data fields; ignore retired answers.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/wireshark-04.pcap`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-wireshark-03"
+    ],
+    "flags": [
+      "FLAG{DNS_SNOWSTAR}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "wireshark-4-first",
+        "label": "First clue",
+        "text": "Filter dns.txt, then narrow by the two current star-key query names.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "wireshark-4-second",
+        "label": "Stronger clue",
+        "text": "The live TXT answers belong to star-key.doomstadt.test and star-key-2.doomstadt.test. Join only their data substrings in part order.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-wireshark-05",
+    "map": "ja-orbital-labs",
+    "object": "05 · Reassembled Restoration",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 32,
+      "y": 18
+    },
+    "region": "JA · Packet Watch · Hard",
+    "text": "Find the POST /star/restore flow with X-Case: JA-W05 among other traffic. Its HTTP request is split across packets. Follow that TCP stream and submit its seal parameter.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/wireshark-05.pcap`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-wireshark-04"
+    ],
+    "flags": [
+      "FLAG{PACKET_REASSEMBLED}"
+    ],
+    "caseSensitive": true,
+    "points": 7,
+    "hints": [
+      {
+        "id": "wireshark-5-first",
+        "label": "First clue",
+        "text": "Filter tcp.port == 80, find the JA-W05 flow, then Follow TCP Stream to reassemble its request.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "wireshark-5-second",
+        "label": "Stronger clue",
+        "text": "Follow the TCP flow from 10.24.12.8:50301 to 198.51.100.44:80. Its reassembled POST has X-Case: JA-W05 and a seal parameter.",
+        "cost": 3,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-autopsy-01",
+    "map": "ja-royal-archives",
+    "object": "01 · Parcel Desk Notice",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 8,
+      "y": 20
+    },
+    "region": "JA · Royal Disk Archive · Easy",
+    "text": "Add the FAT12 image to Autopsy as a disk image. Read NOTICE.TXT and submit its approved seal, not the draft.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/autopsy-01.img`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-wireshark-03"
+    ],
+    "flags": [
+      "FLAG{PARCEL_LEDGER_OPEN}"
+    ],
+    "caseSensitive": true,
+    "points": 1,
+    "hints": [
+      {
+        "id": "autopsy-1-first",
+        "label": "First clue",
+        "text": "Browse root files in the file tree.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "autopsy-1-second",
+        "label": "Stronger clue",
+        "text": "Open NOTICE.TXT in the FAT12 root and use its approved seal; DRAFT.TXT contains an old value.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-autopsy-02",
+    "map": "ja-royal-archives",
+    "object": "02 · Approved Aurora Row",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 16,
+      "y": 20
+    },
+    "region": "JA · Royal Disk Archive · Easy-medium",
+    "text": "In ROUTES.CSV, locate the row whose route is AURORA and status is APPROVED. Submit its seal.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/autopsy-02.img`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-autopsy-01"
+    ],
+    "flags": [
+      "FLAG{AURORA_MANIFEST}"
+    ],
+    "caseSensitive": true,
+    "points": 2,
+    "hints": [
+      {
+        "id": "autopsy-2-first",
+        "label": "First clue",
+        "text": "Autopsy's text view can display the CSV; compare both route and status.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "autopsy-2-second",
+        "label": "Stronger clue",
+        "text": "In ROUTES.CSV, compare both route and status. The AURORA/APPROVED row is the only one to submit.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [
+        "green"
+      ],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-autopsy-03",
+    "map": "ja-royal-archives",
+    "object": "03 · Hidden Vault Note",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 20,
+      "y": 20
+    },
+    "region": "JA · Royal Disk Archive · Medium",
+    "text": "Find the file marked hidden and system in the FAT12 root. Read its Winter Star access seal.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/autopsy-03.img`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-autopsy-02"
+    ],
+    "flags": [
+      "FLAG{HIDDEN_GIFT_VAULT}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "autopsy-3-first",
+        "label": "First clue",
+        "text": "Inspect file metadata/attributes, then open VAULT.TXT.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "autopsy-3-second",
+        "label": "Stronger clue",
+        "text": "VAULT.TXT carries both Hidden and System FAT attributes; read its text content after locating it.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-autopsy-04",
+    "map": "ja-royal-archives",
+    "object": "04 · Deleted Sleigh Route",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 24,
+      "y": 20
+    },
+    "region": "JA · Royal Disk Archive · Medium-hard",
+    "text": "Recover the deleted root entry named ?OUTE.TXT. Read its route seal; the OLD file is a decoy.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/autopsy-04.img`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-autopsy-03"
+    ],
+    "flags": [
+      "FLAG{DELETED_SLEIGH_ROUTE}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "autopsy-4-first",
+        "label": "First clue",
+        "text": "Enable deleted-file view. The first character of a FAT deleted entry is replaced with 0xE5.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "autopsy-4-second",
+        "label": "Stronger clue",
+        "text": "Look for the deleted name shown as ?OUTE.TXT. Its data cluster still contains text even though its FAT entry is free.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-autopsy-05",
+    "map": "ja-royal-archives",
+    "object": "05 · Approved Star Timeline",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 32,
+      "y": 20
+    },
+    "region": "JA · Royal Disk Archive · Hard",
+    "text": "Use TIMELINE.CSV to identify the approved star-restoration file, then read that file's seal.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/autopsy-05.img`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-autopsy-04"
+    ],
+    "flags": [
+      "FLAG{HOLIDAY_STAR_RESTORED}"
+    ],
+    "caseSensitive": true,
+    "points": 7,
+    "hints": [
+      {
+        "id": "autopsy-5-first",
+        "label": "First clue",
+        "text": "Follow the approved row's filename, not the newest or draft file.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "autopsy-5-second",
+        "label": "Stronger clue",
+        "text": "The star-restoration,approved line points to SEAL.TXT. Ignore DRAFT.TXT and OLD.TXT.",
+        "cost": 3,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-encoding-01",
+    "map": "ja-service-tunnels",
+    "object": "01 · Silver Hex Wrapping",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 12,
+      "y": 18
+    },
+    "region": "JA · Cipher Ward · Easy",
+    "text": "Decode the hex ASCII bytes in Doctor Doom's silver wrapping note.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/encoding-01.txt`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-autopsy-02"
+    ],
+    "flags": [
+      "FLAG{IRON_HOLLY}"
+    ],
+    "caseSensitive": true,
+    "points": 1,
+    "hints": [
+      {
+        "id": "encoding-1-first",
+        "label": "First clue",
+        "text": "Each pair of hex digits is one ASCII byte.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "encoding-1-second",
+        "label": "Stronger clue",
+        "text": "Treat 46 as F and 4c as L, then continue byte by byte through the hex line.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-encoding-02",
+    "map": "ja-service-tunnels",
+    "object": "02 · Rocket's Rotating Ornament",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 16,
+      "y": 18
+    },
+    "region": "JA · Cipher Ward · Easy-medium",
+    "text": "Decode Rocket's Base64 ornament, then apply ROT13 to the decoded text.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/encoding-02.txt`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-encoding-01"
+    ],
+    "flags": [
+      "FLAG{RIBBON_RIBBON}"
+    ],
+    "caseSensitive": true,
+    "points": 2,
+    "hints": [
+      {
+        "id": "encoding-2-first",
+        "label": "First clue",
+        "text": "The intermediate result begins SYNT{...}.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "encoding-2-second",
+        "label": "Stronger clue",
+        "text": "After Base64 decoding, the text starts SYNT{. ROT13 changes SYNT to FLAG.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-encoding-03",
+    "map": "ja-service-tunnels",
+    "object": "03 · Percent-Wrapped Dispatch",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 20,
+      "y": 18
+    },
+    "region": "JA · Cipher Ward · Medium",
+    "text": "Percent-decode the route field, then Base64-decode the resulting payload.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/encoding-03.txt`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-encoding-02"
+    ],
+    "flags": [
+      "FLAG{MISTLETOE_RELAY}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "encoding-3-first",
+        "label": "First clue",
+        "text": "URL decoding must happen before Base64.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "encoding-3-second",
+        "label": "Stronger clue",
+        "text": "The route field begins with percent-encoded Base64 characters. Decode every %XX byte before Base64.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-encoding-04",
+    "map": "ja-service-tunnels",
+    "object": "04 · Strange's XOR Ward",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 24,
+      "y": 18
+    },
+    "region": "JA · Cipher Ward · Medium-hard",
+    "text": "In the ward ledger, select ward=live. XOR its hex bytes with the one-byte key 0x2a and read the result as ASCII.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/encoding-04.txt`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-encoding-03"
+    ],
+    "flags": [
+      "FLAG{XOR_WINTER_WARD}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "encoding-4-first",
+        "label": "First clue",
+        "text": "Find ward=live before converting its hex to bytes and applying XOR.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "encoding-4-second",
+        "label": "Stronger clue",
+        "text": "For each byte b, compute b ^ 0x2a. The first decoded bytes spell FLAG.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-encoding-05",
+    "map": "ja-service-tunnels",
+    "object": "05 · Three-Layer Star Seal",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 28,
+      "y": 18
+    },
+    "region": "JA · Cipher Ward · Hard",
+    "text": "In the seal ledger, use seal=final. Reverse its payload, Base64-decode it, then apply ROT13. The Snowflake Cache must be opened first.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/encoding-05.txt`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-encoding-04",
+      "npe:ja-snowflake-cache:opened"
+    ],
+    "flags": [
+      "FLAG{THREE_LAYER_STAR}"
+    ],
+    "caseSensitive": true,
+    "points": 7,
+    "hints": [
+      {
+        "id": "encoding-5-first",
+        "label": "First clue",
+        "text": "Talk to Doctor Strange for the cache tile; Search it and wave, then select seal=final and apply all three transforms.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "encoding-5-second",
+        "label": "Stronger clue",
+        "text": "The reversed line becomes valid Base64. Its decoded text starts SYNT{, so ROT13 is the final step.",
+        "cost": 3,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-transcript-01",
+    "map": "ja-orbital-station",
+    "object": "01 · Approved Exit IP",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 8,
+      "y": 10
+    },
+    "region": "JA · Agent Transcript · Easy",
+    "text": "The 12,000-line agent transcript contains many candidate IPs. Find the approved route.commit event for case JA-T01 and submit its exit_ip inside FLAG braces.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/winter-agent-transcript.jsonl`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "npe:ja-rocket:briefing"
+    ],
+    "flags": [
+      "FLAG{203.0.113.77}"
+    ],
+    "caseSensitive": true,
+    "points": 1,
+    "hints": [
+      {
+        "id": "transcript-1-first",
+        "label": "First clue",
+        "text": "Search for JA-T01 and require event=route.commit and approved=true.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "transcript-1-second",
+        "label": "Stronger clue",
+        "text": "The approved JA-T01 route.commit is sequence 187. Read exit_ip, not peer_ip from heartbeat records.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-transcript-02",
+    "map": "ja-orbital-station",
+    "object": "02 · Rocket's Red Ornament",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 20,
+      "y": 10
+    },
+    "region": "JA · Agent Transcript · Easy-medium",
+    "text": "Find ornament.decode for case JA-T02 with ornament_id ornament-7. Base64-decode its payload and submit the result.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/winter-agent-transcript.jsonl`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-transcript-01"
+    ],
+    "flags": [
+      "FLAG{ROCKETS_RED_ORNAMENT}"
+    ],
+    "caseSensitive": true,
+    "points": 2,
+    "hints": [
+      {
+        "id": "transcript-2-first",
+        "label": "First clue",
+        "text": "A JSONL-aware filter or text search for ornament-7 avoids the heartbeat decoys.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "transcript-2-second",
+        "label": "Stronger clue",
+        "text": "The ornament-7 record is sequence 473. Decode its payload field with Base64.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-transcript-03",
+    "map": "ja-orbital-station",
+    "object": "03 · Frost Ledger",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 16,
+      "y": 14
+    },
+    "region": "JA · Agent Transcript · Medium",
+    "text": "Find ledger.decode for case JA-T03 and ledger_id frost-ledger-38. Decode its hex-ascii payload.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/winter-agent-transcript.jsonl`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-transcript-02"
+    ],
+    "flags": [
+      "FLAG{FROST_LEDGER_38}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "transcript-3-first",
+        "label": "First clue",
+        "text": "Read the encoding field; it is hex ASCII.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "transcript-3-second",
+        "label": "Stronger clue",
+        "text": "The frost-ledger-38 record is sequence 801. Decode its payload two hex digits at a time.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-transcript-04",
+    "map": "ja-orbital-station",
+    "object": "04 · Committed North Gate",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 24,
+      "y": 14
+    },
+    "region": "JA · Agent Transcript · Medium-hard",
+    "text": "After opening Rocket's invisible Frost Cache on the station, locate plan.bind for ticket STAR-24 with status committed. Submit route_id inside FLAG braces, replacing hyphens with underscores.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/winter-agent-transcript.jsonl`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-transcript-03",
+      "npe:ja-frost-cache:opened"
+    ],
+    "flags": [
+      "FLAG{NORTH_GATE_12}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "transcript-4-first",
+        "label": "First clue",
+        "text": "Rocket gives the exact Search tile. Wave to the discovered cache, then filter ticket STAR-24.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "transcript-4-second",
+        "label": "Stronger clue",
+        "text": "The committed STAR-24 plan.bind is sequence 1136. Its route_id has hyphens that must become underscores.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "ja-transcript-05",
+    "map": "ja-orbital-station",
+    "object": "05 · Final Truce Chain",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 32,
+      "y": 18
+    },
+    "region": "JA · Agent Transcript · Hard",
+    "text": "Correlate seal.part records with chain truce-final and its approved seal.approve. Base64-decode the parts, join them by ordinal, and submit the restored flag.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/winter-agent-transcript.jsonl`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "ja-transcript-04",
+      "ja-volatility-05",
+      "ja-wireshark-05",
+      "ja-autopsy-05",
+      "ja-encoding-05"
+    ],
+    "flags": [
+      "FLAG{DOOMSTAR_RESTORED}"
+    ],
+    "caseSensitive": true,
+    "points": 7,
+    "hints": [
+      {
+        "id": "transcript-5-first",
+        "label": "First clue",
+        "text": "There are two approved parts. Sort by ordinal before joining.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "transcript-5-second",
+        "label": "Stronger clue",
+        "text": "The approved chain is truce-final. Decode seal.part at sequences 1488 and 1490, then join ordinal 1 before 2.",
+        "cost": 3,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": null,
+    "solveVideo": null,
+    "rewards": {
+      "keys": [
+        "gold"
+      ],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-01",
+    "map": "story-post-office",
+    "object": "01 · The Stolen Heat Beacon",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 12,
+      "y": 12
+    },
+    "region": "Story · Act 1",
+    "text": "When the Holiday Star dimmed, Santa captured Doom’s relay traffic. Find the POST /heat/beacon request marked X-Case: STORY-01 and X-Status: approved. Submit its destination IPv4 address inside FLAG braces.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-01-beacon.pcap`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "npe:story-santa:briefing"
+    ],
+    "flags": [
+      "FLAG{198.51.100.64}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "story-1-first",
+        "label": "First clue",
+        "text": "Filter HTTP traffic for /heat/beacon and compare the case and status headers.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-1-second",
+        "label": "Stronger clue",
+        "text": "The approved POST starts at 10.31.1.8:50101; read its destination IP, not the rehearsal flow.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-01-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-01-post.mp4",
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-02",
+    "map": "story-post-office",
+    "object": "02 · The Glass Key",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 18,
+      "y": 12
+    },
+    "region": "Story · Act 1",
+    "text": "Doom’s relay hid the glass key in two DNS TXT answers. Join the current part=1 data from key.winterstar.test with the current part=2 data from key-2.winterstar.test. Ignore retired records. Solving this case earns the red key for the ARC door.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-02-key.pcap`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-01"
+    ],
+    "flags": [
+      "FLAG{NORTH_GLASS}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "story-2-first",
+        "label": "First clue",
+        "text": "Filter dns.txt, then inspect status=current and part fields.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-2-second",
+        "label": "Stronger clue",
+        "text": "Read the data fields in part order from key.winterstar.test and key-2.winterstar.test.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-02-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-02-post.mp4",
+    "rewards": {
+      "keys": [
+        "red"
+      ],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-03",
+    "map": "story-post-office",
+    "object": "03 · Open the Archive Gate",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 24,
+      "y": 12
+    },
+    "region": "Story · Act 1",
+    "text": "With the glass key restored, examine the next capture. Follow the TCP stream carrying POST /gateway/open with X-Case: STORY-03. Submit its X-Route-Seal header value to document how Doom opened the gate.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-03-gateway.pcap`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-02"
+    ],
+    "flags": [
+      "FLAG{FROST_PASS_9}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "story-3-first",
+        "label": "First clue",
+        "text": "Find the approved gateway flow and reassemble its split HTTP headers.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-3-second",
+        "label": "Stronger clue",
+        "text": "Follow the flow 10.31.1.8:50201 to 198.51.100.64:80; read X-Route-Seal.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-03-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-03-post.mp4",
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-04",
+    "map": "story-parcel-depot",
+    "object": "04 · Night Manifest",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 13,
+      "y": 15
+    },
+    "region": "Story · Act 2",
+    "text": "Squirrel Girl recovered an archive disk. Open ROUTES.CSV, find route NIGHT with status approved, and submit that row’s seal to earn the blue key for the TUN door.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-04-manifest.img`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-02"
+    ],
+    "flags": [
+      "FLAG{NIGHT_MANIFEST}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "story-4-first",
+        "label": "First clue",
+        "text": "Add the FAT12 image to Autopsy and read ROUTES.CSV.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-4-second",
+        "label": "Stronger clue",
+        "text": "The approved NIGHT row is near the end of the CSV, after draft and retired rows.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-04-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-04-post.mp4",
+    "rewards": {
+      "keys": [
+        "blue"
+      ],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-05",
+    "map": "story-parcel-depot",
+    "object": "05 · Deleted Ion Dispatch",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 18,
+      "y": 12
+    },
+    "region": "Story · Act 2",
+    "text": "Doom deleted the Ion convoy dispatch. Use INDEX.TXT to identify the deleted root entry ?ON.TXT, recover it in Autopsy, and submit the value marked current. Ignore old rehearsal notes.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-05-deleted.img`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-04",
+      "npe:story-squirrel:briefing"
+    ],
+    "flags": [
+      "FLAG{ARCHIVE_ION}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "story-5-first",
+        "label": "First clue",
+        "text": "Enable deleted-file view in Autopsy and use the name clue from INDEX.TXT.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-5-second",
+        "label": "Stronger clue",
+        "text": "The deleted ?ON.TXT data cluster still contains current=FLAG{...}; ignore OLD.TXT.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-05-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-05-post.mp4",
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-06",
+    "map": "story-parcel-depot",
+    "object": "06 · Hidden Tunnel Vector",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 24,
+      "y": 15
+    },
+    "region": "Story · Act 2",
+    "text": "After speaking with Squirrel Girl and opening the hidden parcel tag, inspect the disk image. Find the file with both Hidden and System attributes. Submit its tunnel vector marked current to identify the hidden passage.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-06-hidden.img`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-05",
+      "npe:story-parcel-tag:opened"
+    ],
+    "flags": [
+      "FLAG{TUNNEL_VECTOR}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "story-6-first",
+        "label": "First clue",
+        "text": "Ask Squirrel Girl where to Search, wave to the tag you find, then inspect FAT file attributes.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-6-second",
+        "label": "Stronger clue",
+        "text": "Stand on (8,18), use Search nearby, wave to the tag, then read TUNNEL.TXT with Hidden and System attributes.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-06-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-06-post.mp4",
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-07",
+    "map": "story-service-tunnels",
+    "object": "07 · Echo of Yule",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 12,
+      "y": 12
+    },
+    "region": "Story · Act 3",
+    "text": "The first tunnel ward holds an encoded message from the rescue team. Select the status=live line, Base64-decode its payload, then apply ROT13. Submit the resulting flag.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-07-echo.txt`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-04"
+    ],
+    "flags": [
+      "FLAG{ECHO_OF_YULE}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "story-7-first",
+        "label": "First clue",
+        "text": "There are many draft rows; select the live row before decoding.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-7-second",
+        "label": "Stronger clue",
+        "text": "The Base64 result starts SYNT{. ROT13 turns it into the submitted flag.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-07-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-07-post.mp4",
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-08",
+    "map": "story-service-tunnels",
+    "object": "08 · Runestone Ward",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 18,
+      "y": 12
+    },
+    "region": "Story · Act 3",
+    "text": "Doctor Strange’s second ward marks one rune as live. Select rune=live, convert its hex to bytes, then XOR every byte with 0x2a. Submit the decoded flag to earn the green key for the ENG door.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-08-rune.txt`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-07",
+      "npe:story-strange:briefing"
+    ],
+    "flags": [
+      "FLAG{RUNESTONE_42}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "story-8-first",
+        "label": "First clue",
+        "text": "Talk to Doctor Strange; the live record is distinct from the many drafts.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-8-second",
+        "label": "Stronger clue",
+        "text": "Use rune=live. Apply byte XOR, not text substitution; the decoded bytes begin FLAG.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-08-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-08-post.mp4",
+    "rewards": {
+      "keys": [
+        "green"
+      ],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-09",
+    "map": "story-service-tunnels",
+    "object": "09 · Orbit Through the Rune",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 24,
+      "y": 12
+    },
+    "region": "Story · Act 3",
+    "text": "After activating the hidden frost rune, open the final ward note. Select status=final, reverse its payload, Base64-decode it, then apply ROT13. Submit the resulting flag to confirm the route to the Star Engine.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-09-orbit.txt`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-08",
+      "npe:story-rune:opened"
+    ],
+    "flags": [
+      "FLAG{ORBITAL_ROUTE}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "story-9-first",
+        "label": "First clue",
+        "text": "After Strange’s briefing, stand on (32,18), use Search nearby, and wave to the rune.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-9-second",
+        "label": "Stronger clue",
+        "text": "Select status=final after opening the rune; reverse, Base64-decode, then ROT13.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-09-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-09-post.mp4",
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-10",
+    "map": "story-orbital-labs",
+    "object": "10 · Doom’s Star Lift",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 12,
+      "y": 17
+    },
+    "region": "Story · Act 4",
+    "text": "Rocket found an outbound socket owned by star-lift, the process stealing the Star’s warmth. Match its PID between Volatility 3 process and socket results, then submit the PID inside FLAG braces to earn the silver key for the THR door.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-memory.elf`. OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel 5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-08",
+      "npe:story-rocket:briefing"
+    ],
+    "flags": [
+      "FLAG{732}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "story-10-first",
+        "label": "First clue",
+        "text": "Run linux.pslist.PsList, then linux.sockstat.Sockstat; match star-lift by PID.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-10-second",
+        "label": "Stronger clue",
+        "text": "The star-lift socket points to 203.0.113.101:8443; its PID is 732.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-10-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-10-post.mp4",
+    "rewards": {
+      "keys": [
+        "silver"
+      ],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-11",
+    "map": "story-orbital-labs",
+    "object": "11 · The Frozen Injection",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 18,
+      "y": 17
+    },
+    "region": "Story · Act 4",
+    "text": "The star-lift process has an anonymous memory region that is writable and executable. Run Volatility 3 malfind, skip the leading 90 90 NOP bytes, and decode the remaining hex preview as ASCII.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-memory.elf`. OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel 5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-10"
+    ],
+    "flags": [
+      "FLAG{ICE_DREAM}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "story-11-first",
+        "label": "First clue",
+        "text": "Select the star-lift row with rwx protection in linux.malware.malfind.Malfind.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-11-second",
+        "label": "Stronger clue",
+        "text": "PID 732 has the region. Skip 90 90 and decode the hex beginning 46 4c 41 47.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-11-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-11-post.mp4",
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-12",
+    "map": "story-orbital-labs",
+    "object": "12 · The Throne Channel",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 24,
+      "y": 17
+    },
+    "region": "Story · Act 4",
+    "text": "Rocket traces the lift to an open THRONE-CHANNEL.txt file. Locate it with Volatility 3, recover its cached contents from the memory image, and submit the SEAL value to confirm the throne channel.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-memory.elf`. OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel 5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-11"
+    ],
+    "flags": [
+      "FLAG{THRONE_CHANNEL}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "story-12-first",
+        "label": "First clue",
+        "text": "Use linux.lsof.Lsof for the full path, then linux.pagecache.InodePages --find with --dump.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-12-second",
+        "label": "Stronger clue",
+        "text": "The full path ends /home/lab/doomwinter/THRONE-CHANNEL.txt. Read the recovered SEAL line.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-12-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-12-post.mp4",
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-13",
+    "map": "story-castle",
+    "object": "13 · The Committed Relay",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 12,
+      "y": 12
+    },
+    "region": "Story · Act 5",
+    "text": "Inside Castle Doom, the agent log lists conflicting exit addresses. Find case STORY-13 with event relay.commit and approved=true. Submit its exit_ip inside FLAG braces.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-13-agents.jsonl`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-10"
+    ],
+    "flags": [
+      "FLAG{203.0.113.211}"
+    ],
+    "caseSensitive": true,
+    "points": 3,
+    "hints": [
+      {
+        "id": "story-13-first",
+        "label": "First clue",
+        "text": "Filter the JSONL records by case, event, and approved state.",
+        "cost": 0,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-13-second",
+        "label": "Stronger clue",
+        "text": "Sequence 421 is the approved relay.commit; sequence 170 is a rejected decoy.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-13-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-13-post.mp4",
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-14",
+    "map": "story-castle",
+    "object": "14 · Warmth Override",
+    "icon": "star",
+    "bossStyle": "classic",
+    "iconSize": 1,
+    "location": {
+      "x": 18,
+      "y": 12
+    },
+    "region": "Story · Act 5",
+    "text": "The Silver Surfer’s truce override is in the agent log. Find the seal.audit record for case STORY-14 with seal_id WARMTH-7 and status accepted. Decode its hex-ascii payload and submit the flag.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-14-agents.jsonl`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-13",
+      "npe:story-surfer:briefing"
+    ],
+    "flags": [
+      "FLAG{WARMTH_OVERRIDE}"
+    ],
+    "caseSensitive": true,
+    "points": 5,
+    "hints": [
+      {
+        "id": "story-14-first",
+        "label": "First clue",
+        "text": "Talk to the Silver Surfer and filter by seal_id and accepted status.",
+        "cost": 1,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-14-second",
+        "label": "Stronger clue",
+        "text": "Sequence 584 is accepted. Decode its payload two hex digits per byte; sequence 246 is retired.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-14-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-14-post.mp4",
+    "rewards": {
+      "keys": [],
+      "incantations": []
+    }
+  },
+  {
+    "id": "story-15",
+    "map": "story-castle",
+    "object": "15 · Doctor Doom: Winter Dominion",
+    "icon": "boss",
+    "bossStyle": "boss-doctor-doom",
+    "iconSize": 3,
+    "location": {
+      "x": 24,
+      "y": 12
+    },
+    "region": "Story · Act 5",
+    "text": "Doom’s final chain holds the Holiday Star’s remaining warmth. Activate the hidden Star sigil, then use the STORY-15 agent log: confirm seal.approve for chain truce-final, Base64-decode its three seal.part payloads, and join them by ordinal. Submit the resulting flag to restore the Star and defeat Doom.\n\nOn the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/story-15-agents.jsonl`.  Submit the requested result in `FLAG{...}` format.",
+    "grading": "automatic",
+    "visibility": "visible",
+    "dependsOn": [
+      "story-14",
+      "npe:story-star-sigil:opened"
+    ],
+    "flags": [
+      "FLAG{WINTER_STAR_REBORN}"
+    ],
+    "caseSensitive": true,
+    "points": 7,
+    "hints": [
+      {
+        "id": "story-15-first",
+        "label": "First clue",
+        "text": "After the Surfer’s briefing, stand on (31,18), use Search nearby, and wave to the sigil. Then distinguish truce-final from draft.",
+        "cost": 2,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      },
+      {
+        "id": "story-15-second",
+        "label": "Stronger clue",
+        "text": "The approved chain has parts at sequences 481, 618, and 793; sort by ordinal before joining.",
+        "cost": 3,
+        "rewardCost": {
+          "keys": [],
+          "incantations": []
+        }
+      }
+    ],
+    "downloads": [],
+    "discoveryVideo": "/videos/student-branches/story/story-15-pre.mp4",
+    "solveVideo": "/videos/student-branches/story/story-ending.mp4",
+    "rewards": {
+      "keys": [
+        "gold"
+      ],
+      "incantations": []
+    }
+  }
+]

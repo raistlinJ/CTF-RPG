@@ -131,6 +131,14 @@ test("paid/free hints are private until unlocked, charged once, and isolated per
         .correct,
       false,
     );
+    const denied = await call("/api/game", { id: "flag-case", action: "hint", hintId: "first" });
+    assert.equal(denied.status, 409);
+    assert.match(denied.data.error, /10 points.*0 available/);
+    assert.equal(r.data.challenges[0].hints[0].affordable, false);
+    const free = await call("/api/game", { id: "flag-case", action: "hint", hintId: "free" });
+    assert.equal(free.data.challenges[0].hints[2].text, "FREE_SECRET_HINT");
+    assert.equal(free.data.score, 0);
+    assert.equal((await call("/api/game", { id: "flag-insensitive", answer: "winter" })).data.score, 50);
     let unlocked = await Promise.all(
       Array.from({ length: 8 }, () =>
         call("/api/game", { id: "flag-case", action: "hint", hintId: "first" }),
@@ -140,10 +148,10 @@ test("paid/free hints are private until unlocked, charged once, and isolated per
     r = await call("/api/game");
     let c = r.data.challenges[0];
     assert.equal(c.hintCost, 10);
-    assert.equal(c.remainingPoints, 90);
+    assert.equal(c.remainingPoints, 100);
     assert.equal(c.hints[0].text, "SECRET_HINT_ONE");
     assert.ok(!("text" in c.hints[1]));
-    assert.equal(r.data.score, 0);
+    assert.equal(r.data.score, 40);
     r = await call("/api/game", {
       id: "flag-case",
       action: "hint",
@@ -175,10 +183,10 @@ test("paid/free hints are private until unlocked, charged once, and isolated per
     );
     r = await call("/api/game", { id: "flag-case", answer: " FLAG{Snow} " });
     assert.equal(r.data.correct, true);
-    assert.equal(r.data.awardedPoints, 90);
-    assert.equal(r.data.score, 90);
+    assert.equal(r.data.awardedPoints, 100);
+    assert.equal(r.data.score, 140);
     r = await call("/api/game", { id: "flag-case", answer: "FLAG{Snow}" });
-    assert.equal(r.data.score, 90);
+    assert.equal(r.data.score, 140);
     assert.equal(
       (
         await call("/api/game", {
@@ -209,6 +217,7 @@ test("paid/free hints are private until unlocked, charged once, and isolated per
 test("a concurrent solve and hint purchase agree on the net reward", async () => {
   const { sqlite, call } = await setup();
   try {
+    await call("/api/game", { id: "flag-insensitive", answer: "winter" });
     const [hint, answer] = await Promise.all([
       call("/api/game", { id: "flag-case", action: "hint", hintId: "second" }),
       call("/api/game", { id: "flag-case", answer: "FLAG{Snow}" }),
@@ -216,8 +225,8 @@ test("a concurrent solve and hint purchase agree on the net reward", async () =>
     assert.equal(answer.status, 200);
     const state = (await call("/api/game")).data,
       c = state.challenges[0];
-    assert.equal(c.awardedPoints, 100 - c.hintCost);
-    assert.equal(state.score, c.awardedPoints);
+    assert.equal(c.awardedPoints, 100);
+    assert.equal(state.score, 150 - c.hintCost);
     assert.ok([200, 409].includes(hint.status));
   } finally {
     sqlite.close();
@@ -227,11 +236,7 @@ test("historical hint costs and awarded scores survive YAML reward edits", async
   const challenges = parseChallenges(raw);
   const { sqlite, call } = await setup(challenges);
   try {
-    await call("/api/game", {
-      id: "flag-case",
-      action: "hint",
-      hintId: "first",
-    });
+    sqlite.prepare("INSERT INTO purchased_hints(user,challenge,hint,cost) SELECT id,'flag-case','first',10 FROM students").run();
     challenges[0].hints[0].cost = 30;
     assert.equal(
       (await call("/api/game")).data.challenges[0].hints[0].cost,

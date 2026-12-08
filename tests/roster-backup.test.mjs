@@ -298,13 +298,11 @@ test("scoreboard uses earned net points, shares tie ranks and excludes admins an
         password: "new-student-password",
         mode: "login",
       });
-      if (name === "carol")
-        await c("/api/game", {
-          id: "lantern",
-          action: "hint",
-          hintId: "multiply",
-        });
       await c("/api/game", { id: "lantern", answer: "24" });
+      if (name === "carol") {
+        const hint = await c("/api/game", { id: "bell", action: "hint", hintId: "sequence" });
+        assert.equal(hint.status, 200);
+      }
     }
     let players = (await admin("/api/scoreboard")).data.players;
     assert.deepEqual(
@@ -314,7 +312,7 @@ test("scoreboard uses earned net points, shares tie ranks and excludes admins an
       [
         ["alice", 1, 100],
         ["bob", 1, 100],
-        ["carol", 3, 90],
+        ["carol", 3, 85],
       ],
     );
     assert.ok(!players.some((p) => p.username === "teacher01"));
@@ -368,12 +366,9 @@ test("full ZIP recreates accounts/passwords/progress, configuration, assets and 
       password: "new-student-password",
       mode: "login",
     });
-    await alice("/api/game", {
-      id: "lantern",
-      action: "hint",
-      hintId: "multiply",
-    });
     await alice("/api/game", { id: "lantern", answer: "24" });
+    const hint = await alice("/api/game", { id: "bell", action: "hint", hintId: "sequence" });
+    assert.equal(hint.status, 200);
     const snapshot = await createSnapshot({
       db,
       config: cfg,
@@ -466,9 +461,9 @@ test("full ZIP recreates accounts/passwords/progress, configuration, assets and 
           .visibility,
         "all",
       );
-      assert.equal((await restoredAlice("/api/game")).data.score, 90);
+      assert.equal((await restoredAlice("/api/game")).data.score, 85);
       assert.equal(
-        (await restoredAlice("/api/game")).data.challenges[0].hints[0].unlocked,
+        (await restoredAlice("/api/game")).data.challenges.find(c => c.id === "bell").hints[0].unlocked,
         true,
       );
       const restoredPending = client(api);

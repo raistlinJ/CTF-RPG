@@ -21,6 +21,17 @@ export async function playerCompletions(db, user) {
   return (await db.prepare(`${sharedCompletionsSQL()} ORDER BY challenge`).bind(user).all()).results;
 }
 
+// Point spending follows the same current membership as earned challenge points.
+export const sharedHintSpendSQL = (user = "?") => `COALESCE((
+  SELECT SUM(cost) FROM purchased_hints
+  WHERE paid_upfront=1 AND user IN (${completionUsersSQL(user)})
+),0)`;
+
+export const expeditionBalanceSQL = (user = "?") => `MAX(0,
+  (SELECT COALESCE(SUM(points),0) FROM (${sharedCompletionsSQL(user)}))
+  - ${sharedHintSpendSQL(user)}
+)`;
+
 export const unsolvedForTeamSQL = `NOT EXISTS (
   SELECT 1 FROM solved WHERE user IN (${completionUsersSQL()}) AND challenge=?
 )`;

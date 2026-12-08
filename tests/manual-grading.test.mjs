@@ -117,11 +117,7 @@ test("private written answers persist, freeze hints, grade/regrade scores atomic
       .status,
     400,
   );
-  await student("/api/game", {
-    id: "reflection",
-    action: "hint",
-    hintId: "help",
-  });
+  sqlite.prepare("INSERT INTO purchased_hints(user,challenge,hint,cost) SELECT id,'reflection','help',10 FROM students WHERE username='alice'").run();
   const submitted = await student("/api/game", {
     id: "reflection",
     answer: "I plan, choose a tool, inspect its output, and revise.",

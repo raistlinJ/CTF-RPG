@@ -60,21 +60,22 @@ test('automatic map placement chooses the nearest free valid tile and reports un
 test('map transfers and direct drag moves change only placement and preserve student scores, hints, inventory and cutscenes',async()=>{
   const {sqlite,client,world,challenges}=setup();try {
     const admin=client(),student=client();await login(admin);await login(student,false);
-    await student('/api/game',{id:'quest',action:'hint',hintId:'help'});
+    sqlite.prepare("INSERT INTO solved(user,challenge,points) SELECT id,'opening-balance',10 FROM students WHERE role='student'").run();
+    assert.equal((await student('/api/game',{id:'quest',action:'hint',hintId:'help'})).status,200);
     await student('/api/game',{id:'quest',action:'discover'});
     assert.equal((await student('/api/game',{id:'quest',action:'cutscene',phase:'discovery'})).data.play,true);
-    const solved=await student('/api/game',{id:'quest',answer:'answer'});assert.equal(solved.data.awardedPoints,90);
+    const solved=await student('/api/game',{id:'quest',answer:'answer'});assert.equal(solved.data.awardedPoints,100);
     assert.equal((await student('/api/game',{id:'quest',action:'cutscene',phase:'solve'})).data.play,true);
     const before=structuredClone(challenges[0]);
     const moved=await admin('/api/admin/challenges',movement(0,'castle'));assert.equal(moved.status,200,JSON.stringify(moved.data));
     const saved=moved.data.challenges.find(c=>c.id==='quest');
     assert.deepEqual(saved,{...before,map:'castle',location:findChallengeLocation(world,challenges,'castle',before.location,before.id)});
     assert.deepEqual(moved.data.challenges.filter(c=>c.id!=='quest'),challenges.filter(c=>c.id!=='quest'));
-    let state=(await student('/api/game')).data;assert.equal(state.score,90);assert.deepEqual(state.inventory,solved.data.inventory);assert.equal(state.challenges.find(c=>c.id==='quest').map,'castle');
+    let state=(await student('/api/game')).data;assert.equal(state.score,100);assert.deepEqual(state.inventory,solved.data.inventory);assert.equal(state.challenges.find(c=>c.id==='quest').map,'castle');
     assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM purchased_hints').get().n,1);assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM challenge_cutscenes').get().n,2);
     const back=await admin('/api/admin/challenges',movement(1,'town',{x:16,y:20}));assert.equal(back.status,200);
     assert.deepEqual(back.data.challenges.find(c=>c.id==='quest'),{...before,location:{x:16,y:20}});
-    state=(await student('/api/game')).data;assert.equal(state.score,90);assert.deepEqual(state.inventory,solved.data.inventory);
+    state=(await student('/api/game')).data;assert.equal(state.score,100);assert.deepEqual(state.inventory,solved.data.inventory);
   } finally {sqlite.close();}
 });
 

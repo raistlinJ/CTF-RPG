@@ -1182,8 +1182,8 @@ export default function Admin() {
                 </div>
                 <div className="admin-save">
                   <p>
-                    {draft.points - draft.hints.reduce((s, h) => s + h.cost, 0)}{" "}
-                    points after all hints
+                    {draft.hints.reduce((s, h) => s + h.cost, 0)}{" "}
+                    point cost to unlock all hints
                   </p>
                   {invalidHintRewards && <p className="error" role="alert">Some hint costs are no longer in the challenge’s reward list. <button type="button" className="text-button" onClick={() => setEditorPanel("resources")}>Review hint costs</button></p>}
                   {error && (

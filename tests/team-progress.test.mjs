@@ -49,13 +49,16 @@ accounts:
   await other("/api/teams", { mode: "create", name: "Beta", password: "team-password" });
   return { sqlite, db, config, challenges, alice, bob, other, admin, team, client };
 }
+function credit(sqlite, points) {
+  sqlite.prepare("INSERT INTO solved(user,challenge,points) SELECT id,'opening-balance',? FROM students WHERE username='alice'").run(points);
+}
 const position = { map: "town", x: 18, y: 20, themeRevision: 0 };
 
 test("a team solve shares score, completion, prerequisites, rewards, review and live updates; repeats award nothing", async () => {
   const { sqlite, alice, bob, other, admin, team, client } = await setup();
   try {
     const before = (await bob("/api/presence", position)).data.gameRevision;
-    await alice("/api/game", { id: "first", action: "hint", hintId: "help" });
+    sqlite.prepare("INSERT INTO purchased_hints(user,challenge,hint,cost) SELECT id,'first','help',10 FROM students WHERE username='alice'").run();
     const solved = await alice("/api/game", { id: "first", answer: "FLAG" });
     assert.equal(solved.status, 200);
     assert.equal(solved.data.awardedPoints, 90);
@@ -161,9 +164,12 @@ test("legacy duplicate awards count the highest saved points once in games and t
   } finally { sqlite.close(); }
 });
 
-test("a hint unlocks for all teammates, charges once, updates live state, and reduces a different solver's award", async () => {
+test("an upfront hint unlocks for all teammates, charges once, and updates live state", async () => {
   const { sqlite, alice, bob, other, team } = await setup();
   try {
+    const denied = await bob("/api/game", { id: "first", action: "hint", hintId: "help" });
+    assert.equal(denied.status, 409);
+    credit(sqlite, 10);
     const before = (await bob("/api/presence", position)).data.gameRevision;
     const requests = await Promise.all(Array.from({ length: 8 }, (_, i) => (i % 2 ? alice : bob)("/api/game", { id: "first", action: "hint", hintId: "help" })));
     assert.ok(requests.every(r => r.status === 200));
@@ -171,9 +177,11 @@ test("a hint unlocks for all teammates, charges once, updates live state, and re
     const buyer = sqlite.prepare("SELECT s.username FROM purchased_hints h JOIN students s ON s.id=h.user").get().username;
     const solver = buyer === "alice" ? bob : alice;
     for (const call of [alice, bob]) {
-      const challenge = (await call("/api/game")).data.challenges.find(c => c.id === "first");
+      const state = (await call("/api/game")).data;
+      assert.equal(state.score, 0);
+      const challenge = state.challenges.find(c => c.id === "first");
       assert.equal(challenge.hintCost, 10);
-      assert.equal(challenge.remainingPoints, 90);
+      assert.equal(challenge.remainingPoints, 100);
       assert.equal(challenge.hints[0].unlocked, true);
       assert.equal(challenge.hints[0].text, "A clue");
     }
@@ -184,15 +192,16 @@ test("a hint unlocks for all teammates, charges once, updates live state, and re
     assert.ok(!("text" in privateHint.hints[0]));
     const answer = await solver("/api/game", { id: "first", answer: "FLAG" });
     assert.equal(answer.status, 200);
-    assert.equal(answer.data.awardedPoints, 90);
-    for (const call of [alice, bob]) assert.equal((await call("/api/game")).data.score, 90);
-    assert.equal((await bob("/api/scoreboard")).data.players.find(t => t.id === team.id).score, 90);
+    assert.equal(answer.data.awardedPoints, 100);
+    for (const call of [alice, bob]) assert.equal((await call("/api/game")).data.score, 100);
+    assert.equal((await bob("/api/scoreboard")).data.players.find(t => t.id === team.id).score, 100);
   } finally { sqlite.close(); }
 });
 
-test("a teammate's hint cost is frozen into written submissions and grading, with later team purchases blocked", async () => {
+test("paid hints debit the shared balance before submission and leave the grade intact", async () => {
   const { sqlite, alice, bob, admin } = await setup();
   try {
+    credit(sqlite, 10);
     assert.equal((await alice("/api/game", { id: "written", action: "hint", hintId: "help" })).status, 200);
     const before = (await alice("/api/presence", position)).data.gameRevision;
     const submitted = await bob("/api/game", { id: "written", answer: "My reasoning", revision: 0 });
@@ -202,9 +211,9 @@ test("a teammate's hint cost is frozen into written submissions and grading, wit
     assert.notEqual((await alice("/api/presence", position)).data.gameRevision, before);
     assert.equal((await alice("/api/game", { id: "written", action: "hint", hintId: "late" })).status, 409);
     const row = (await admin("/api/admin/review")).data.responses[0];
-    assert.equal(row.hintCost, 10);
+    assert.equal(row.hintCost, 0);
     assert.equal((await admin("/api/admin/review", { user: row.user, challenge: row.challenge, revision: row.revision, grade: 80 })).status, 200);
-    for (const call of [alice, bob]) assert.equal((await call("/api/game")).data.score, 70);
+    for (const call of [alice, bob]) assert.equal((await call("/api/game")).data.score, 80);
   } finally { sqlite.close(); }
 });
 
@@ -215,6 +224,7 @@ test("different teammates' hint costs accumulate, while free and repeated hints 
   };
   const { sqlite, alice, bob } = await setup([challenge]);
   try {
+    credit(sqlite, 30);
     const requests = await Promise.all([
       alice("/api/game", { id: "points", action: "hint", hintId: "one" }),
       bob("/api/game", { id: "points", action: "hint", hintId: "two" }),
@@ -226,10 +236,10 @@ test("different teammates' hint costs accumulate, while free and repeated hints 
     for (const call of [alice, bob]) {
       const shared = (await call("/api/game")).data.challenges.find(c => c.id === "points");
       assert.equal(shared.hintCost, 30);
-      assert.equal(shared.remainingPoints, 70);
+      assert.equal(shared.remainingPoints, 100);
       assert.ok(shared.hints.every(h => h.unlocked));
     }
-    assert.equal((await bob("/api/game", { id: "points", answer: "POINTS" })).data.awardedPoints, 70);
+    assert.equal((await bob("/api/game", { id: "points", answer: "POINTS" })).data.awardedPoints, 100);
   } finally { sqlite.close(); }
 });
 
@@ -237,6 +247,7 @@ test("team hint/solve and hint/submission races produce matching costs and rewar
   for (const manual of [false, true]) {
     const { sqlite, alice, bob, admin } = await setup();
     try {
+      credit(sqlite, 10);
       const id = manual ? "written" : "first";
       const results = await Promise.all([
         bob("/api/game", { id, answer: manual ? "My reasoning" : "FLAG", ...(manual ? { revision: 0 } : {}) }),
@@ -247,12 +258,33 @@ test("team hint/solve and hint/submission races produce matching costs and rewar
       assert.equal(results[1].status, purchased ? 200 : 409);
       if (manual) {
         const row = (await admin("/api/admin/review")).data.responses[0];
-        assert.equal(row.hintCost, purchased * 10);
+        assert.equal(row.hintCost, 0);
         assert.equal((await admin("/api/admin/review", { user: row.user, challenge: row.challenge, revision: row.revision, grade: 100 })).status, 200);
       }
-      for (const call of [alice, bob]) assert.equal((await call("/api/game")).data.score, 100 - purchased * 10);
+      for (const call of [alice, bob]) assert.equal((await call("/api/game")).data.score, 110 - purchased * 10);
     } finally { sqlite.close(); }
   }
+});
+
+test("concurrent purchases on different challenges cannot overdraw the same team balance", async () => {
+  const { sqlite, alice, bob, team } = await setup();
+  try {
+    credit(sqlite, 10);
+    const purchases = await Promise.all([
+      alice("/api/game", { id: "first", action: "hint", hintId: "help" }),
+      bob("/api/game", { id: "written", action: "hint", hintId: "help" }),
+    ]);
+    assert.deepEqual(purchases.map(p => p.status).sort(), [200, 409]);
+    for (const player of [alice, bob]) {
+      const game = (await player("/api/game")).data;
+      const hints = game.challenges.flatMap(challenge => challenge.hints);
+      assert.equal(game.score, 0);
+      assert.equal(hints.filter(hint => hint.unlocked).length, 1);
+      assert.ok(hints.filter(hint => !hint.unlocked).every(hint => !hint.affordable && !hint.text));
+    }
+    const scoreboard = (await bob("/api/scoreboard")).data;
+    assert.equal(scoreboard.players.find(row => row.id === team.id).score, 0);
+  } finally { sqlite.close(); }
 });
 
 const itemChallenge = {
@@ -267,6 +299,7 @@ const itemChallenge = {
 test("teammates cannot spend the same hint reward twice, and forfeited items stay withheld for the whole team", async () => {
   const { sqlite, alice, bob } = await setup([itemChallenge]);
   try {
+    credit(sqlite, 30);
     const results = await Promise.all([
       alice("/api/game", { id: "items", action: "hint", hintId: "first" }),
       bob("/api/game", { id: "items", action: "hint", hintId: "alternative" }),
@@ -280,7 +313,8 @@ test("teammates cannot spend the same hint reward twice, and forfeited items sta
     assert.equal(game.hints[1 - winner].available, false);
     const solver = winner === 0 ? bob : alice;
     const solved = await solver("/api/game", { id: "items", answer: "ITEMS" });
-    assert.equal(solved.data.awardedPoints, winner === 0 ? 90 : 80);
+    assert.equal(solved.data.awardedPoints, 100);
+    assert.equal(solved.data.score, winner === 0 ? 120 : 110);
     for (const call of [alice, bob]) {
       const shared = (await call("/api/game")).data;
       assert.deepEqual(shared.inventory.keys, ["blue"]);

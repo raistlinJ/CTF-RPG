@@ -234,10 +234,10 @@ try {
     const attempts = sqlite.prepare("INSERT INTO answer_attempts(id,user,challenge,answer,question,object,correct,submitted_team,submitted_at) VALUES(?,?,?,?,?,?,?,?,?)");
     for (const a of snapshot.answerAttempts) attempts.run(a.id,a.user,a.challenge,a.answer,a.question,a.object,a.correct,a.submitted_team,a.submitted_at);
     const hints = sqlite.prepare(
-      "INSERT INTO purchased_hints(user,challenge,hint,cost,reward_cost) VALUES(?,?,?,?,?)",
+      "INSERT INTO purchased_hints(user,challenge,hint,cost,reward_cost,paid_upfront) VALUES(?,?,?,?,?,?)",
     );
     for (const r of snapshot.purchasedHints)
-      hints.run(r.user, r.challenge, r.hint, r.cost, JSON.stringify(r.rewardCost));
+      hints.run(r.user, r.challenge, r.hint, r.cost, JSON.stringify(r.rewardCost), +r.paidUpfront);
     sqlite
       .prepare(
         "INSERT INTO challenge_catalog(id,payload,revision) VALUES('active',?,1)",

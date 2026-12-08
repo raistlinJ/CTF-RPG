@@ -1,0 +1,41 @@
+Verified Volatility 3 output for ja-memory.elf
+Captured OS: Debian GNU/Linux 11 x86-64, kernel 5.10.0-46-cloud-amd64.
+The command output below comes from the actual memory capture.
+
+$ /tmp/ja-memory-build/venv/bin/vol -q -f /Users/jcacosta/Documents/GitHub/HTH3/north-pole/theme-packs/JA-challenges/ja-memory.elf -s /Users/jcacosta/Documents/GitHub/HTH3/north-pole/theme-packs/JA-challenges/symbols linux.lsof.Lsof --pid 690
+Volatility 3 Framework 2.28.2
+
+PID	TID	Process	FD	Path	Device	Inode	Type	Mode	Changed	Modified	Accessed	Size
+
+690	690	archive-worker	0	/dev/null	0:5	4	CHR	crw-rw-rw-	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	0
+690	690	archive-worker	1	/dev/null	0:5	4	CHR	crw-rw-rw-	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	0
+690	690	archive-worker	2	/dev/null	0:5	4	CHR	crw-rw-rw-	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	0
+690	690	archive-worker	3	/home/lab/doomwinter/STAR-TRUCE-42.txt	254:1	131187	REG	-rw-r--r--	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.823013 UTC	25
+690	690	archive-worker	4	/home/lab/doomwinter/archive-draft-00.txt	254:1	131188	REG	-rw-r--r--	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	28
+690	690	archive-worker	5	/home/lab/doomwinter/archive-draft-01.txt	254:1	131189	REG	-rw-r--r--	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	28
+690	690	archive-worker	6	/home/lab/doomwinter/archive-draft-02.txt	254:1	131190	REG	-rw-r--r--	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	28
+690	690	archive-worker	7	/home/lab/doomwinter/archive-draft-03.txt	254:1	131191	REG	-rw-r--r--	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	28
+690	690	archive-worker	8	/home/lab/doomwinter/archive-draft-04.txt	254:1	131192	REG	-rw-r--r--	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	2026-12-07 19:35:34.891006 UTC	28
+690	690	archive-worker	9	/home/lab/doomwinter/archive-draft-05.txt	254:1	131193	REG	-rw-r--r--	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	28
+690	690	archive-worker	10	/home/lab/doomwinter/archive-draft-06.txt	254:1	131194	REG	-rw-r--r--	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	28
+690	690	archive-worker	11	/home/lab/doomwinter/archive-draft-07.txt	254:1	131195	REG	-rw-r--r--	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	28
+690	690	archive-worker	12	/home/lab/doomwinter/archive-draft-08.txt	254:1	131196	REG	-rw-r--r--	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	28
+690	690	archive-worker	13	/home/lab/doomwinter/archive-draft-09.txt	254:1	131197	REG	-rw-r--r--	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	28
+690	690	archive-worker	14	/home/lab/doomwinter/archive-draft-10.txt	254:1	131198	REG	-rw-r--r--	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	28
+690	690	archive-worker	15	/home/lab/doomwinter/archive-draft-11.txt	254:1	131199	REG	-rw-r--r--	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	28
+690	690	archive-worker	16	/home/lab/doomwinter/archive-draft-12.txt	254:1	131200	REG	-rw-r--r--	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	28
+690	690	archive-worker	17	/home/lab/doomwinter/archive-draft-13.txt	254:1	131201	REG	-rw-r--r--	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	2026-12-07 19:35:34.939002 UTC	28
+690	690	archive-worker	18	/home/lab/doomwinter/archive-draft-14.txt	254:1	131202	REG	-rw-r--r--	2026-12-07 19:35:35.014994 UTC	2026-12-07 19:35:35.014994 UTC	2026-12-07 19:35:35.014994 UTC	28
+690	690	archive-worker	19	/home/lab/doomwinter/archive-draft-15.txt	254:1	131203	REG	-rw-r--r--	2026-12-07 19:35:35.014994 UTC	2026-12-07 19:35:35.014994 UTC	2026-12-07 19:35:35.014994 UTC	28
+690	690	archive-worker	20	/home/lab/doomwinter/archive-draft-16.txt	254:1	131204	REG	-rw-r--r--	2026-12-07 19:35:35.014994 UTC	2026-12-07 19:35:35.014994 UTC	2026-12-07 19:35:35.014994 UTC	28
+690	690	archive-worker	21	/home/lab/doomwinter/archive-draft-17.txt	254:1	131205	REG	-rw-r--r--	2026-12-07 19:35:35.014994 UTC	2026-12-07 19:35:35.014994 UTC	2026-12-07 19:35:35.014994 UTC	28
+
+$ /tmp/ja-memory-build/venv/bin/vol -q -f /Users/jcacosta/Documents/GitHub/HTH3/north-pole/theme-packs/JA-challenges/ja-memory.elf -s /Users/jcacosta/Documents/GitHub/HTH3/north-pole/theme-packs/JA-challenges/symbols linux.pagecache.InodePages --find /home/lab/doomwinter/STAR-TRUCE-42.txt --dump
+Volatility 3 Framework 2.28.2
+
+PageVAddr	PagePAddr	MappingAddr	Index	DumpSafe	Flags	Output File
+
+0xf58b80576080	0x15d82000	0x90c282b87598	0	True	lru,private,reported,slob_free,uptodate	inode_0x90c282b87420.dmp
+
+Recovered file:
+SEAL=FLAG{STAR_TRUCE_42}

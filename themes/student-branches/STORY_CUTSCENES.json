@@ -1,0 +1,23 @@
+{
+  "width": 640,
+  "height": 360,
+  "fps": 12,
+  "durationSeconds": 4,
+  "scenes": [
+    {"act":"I · THE SILENT RELAY","background":"sleigh-relay.webp","pre":["THE STAR GOES DARK","Doom's relay carries the Star's warmth away.","FIND THE APPROVED BEACON"],"post":["BEACON FOUND","Its destination leads to the next relay clue.","CHECK THE DNS KEY"]},
+    {"act":"I · THE SILENT RELAY","background":"sleigh-relay.webp","pre":["KEY IN TWO PARTS","Two current DNS answers hold one glass key.","JOIN THE CURRENT PARTS"],"post":["ARCHIVE KEY FOUND","The red key opens the ARC door.","MEET SQUIRREL GIRL"]},
+    {"act":"I · THE SILENT RELAY","background":"sleigh-relay.webp","pre":["THE ARCHIVE GATE","A split request hides the route to the archive.","REASSEMBLE THE REQUEST"],"post":["GATEWAY STREAM TRACED","The route seal confirms Doom’s gateway traffic.","RELAY EVIDENCE RECORDED"]},
+    {"act":"II · THE PARCEL ARCHIVE","background":"parcel-depot-v1.webp","pre":["THE NIGHT MANIFEST","One approved route survives among old drafts.","READ THE NIGHT ROUTE"],"post":["TUNNEL KEY FOUND","The blue key opens the TUN door.","FIND DOCTOR STRANGE"]},
+    {"act":"II · THE PARCEL ARCHIVE","background":"parcel-depot-v1.webp","pre":["DELETED DISPATCH","Doom erased the Ion convoy order.","RECOVER THE CURRENT SEAL"],"post":["ION DISPATCH FOUND","Squirrel Girl knows where to find a hidden tag.","SEARCH THE PARCEL TILE"]},
+    {"act":"II · THE PARCEL ARCHIVE","background":"parcel-depot-v1.webp","pre":["THE HIDDEN PARCEL","Open the tag, then inspect the hidden file.","FIND THE HIDDEN SYSTEM FILE"],"post":["TUNNEL VECTOR FOUND","The hidden file confirms the convoy’s route.","ARCHIVE EVIDENCE RECORDED"]},
+    {"act":"III · THE FROST WARDS","background":"service-tunnels-v1.webp","pre":["A VOICE IN THE ICE","The rescue team's live message is encoded.","DECODE THE LIVE ECHO"],"post":["THE ECHO RETURNS","The live echo leads to the second ward.","EXAMINE THE RUNE"]},
+    {"act":"III · THE FROST WARDS","background":"service-tunnels-v1.webp","pre":["THE RUNESTONE","One live rune is buried among drafts.","XOR THE LIVE BYTES"],"post":["ENGINE KEY FOUND","The green key opens the ENG door.","FIND ROCKET"]},
+    {"act":"III · THE FROST WARDS","background":"service-tunnels-v1.webp","pre":["THE ORBITAL SEAL","The hidden rune unlocks a layered seal.","REVERSE, DECODE, ROTATE"],"post":["ORBITAL ROUTE CONFIRMED","The layered seal identifies the way to the engine.","WARD EVIDENCE RECORDED"]},
+    {"act":"IV · THE STAR ENGINE","background":"orbital-labs-v1.webp","pre":["THE HEAT THIEF","Rocket found star-lift sending warmth away.","MATCH PROCESS AND SOCKET"],"post":["THRONE KEY FOUND","The silver key opens the THR door.","FIND THE SILVER SURFER"]},
+    {"act":"IV · THE STAR ENGINE","background":"orbital-labs-v1.webp","pre":["FROZEN CODE","Doom hid a command in writable memory.","DECODE THE HEX PREVIEW"],"post":["INJECTION DECODED","Rocket can now trace the sealed file.","TRACE THE FILE HANDLE"]},
+    {"act":"IV · THE STAR ENGINE","background":"orbital-labs-v1.webp","pre":["THE THRONE CHANNEL","An open file leads toward Doom's throne.","RECOVER THE CACHED FILE"],"post":["THRONE CHANNEL RECOVERED","The cached seal confirms Doom’s route.","MEMORY EVIDENCE RECORDED"]},
+    {"act":"V · THE WINTER THRONE","background":"castle-doom.webp","pre":["DOOM'S LAST RELAY","Agent logs list conflicting exit addresses.","FIND THE APPROVED COMMIT"],"post":["RELAY CONFIRMED","The approved record identifies the real exit.","CHECK THE TRUCE AUDIT"]},
+    {"act":"V · THE WINTER THRONE","background":"castle-doom.webp","pre":["THE SURFER'S TERMS","The accepted audit carries a truce override.","DECODE THE ACCEPTED RECORD"],"post":["OVERRIDE ACCEPTED","The override points to Doom's final chain.","SEARCH THE STAR SIGIL"]},
+    {"act":"V · THE WINTER THRONE","background":"castle-doom.webp","pre":["DOCTOR DOOM","His final chain holds the Star's warmth.","RESTORE THE APPROVED PARTS"],"post":["THE WINTER STAR REBORN","Doom's dominion is broken.","THE HOLIDAY TRUCE ENDURES"]}
+  ]
+}

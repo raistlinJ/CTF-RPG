@@ -119,6 +119,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_created_id ON notifications(created
   if (!sqlite.prepare("PRAGMA table_info(written_responses)").all().some(c=>c.name==="submitted_team")) sqlite.exec("ALTER TABLE written_responses ADD COLUMN submitted_team TEXT");
   if (!sqlite.prepare("PRAGMA table_info(written_responses)").all().some(c=>c.name==="rewards_payload")) sqlite.exec(`ALTER TABLE written_responses ADD COLUMN rewards_payload TEXT NOT NULL DEFAULT '{"keys":[],"incantations":[]}'`);
   if (!sqlite.prepare("PRAGMA table_info(purchased_hints)").all().some(c=>c.name==="reward_cost")) sqlite.exec(`ALTER TABLE purchased_hints ADD COLUMN reward_cost TEXT NOT NULL DEFAULT '{"keys":[],"incantations":[]}'`);
+  if (!sqlite.prepare("PRAGMA table_info(purchased_hints)").all().some(c=>c.name==="paid_upfront")) sqlite.exec("ALTER TABLE purchased_hints ADD COLUMN paid_upfront INTEGER NOT NULL DEFAULT 0");
   sqlite.exec(`INSERT OR IGNORE INTO earned_rewards(user,challenge,payload) SELECT user,challenge,'{"keys":[],"incantations":[]}' FROM solved`);
   const socialColumns = sqlite
     .prepare("PRAGMA table_info(team_social_settings)")

@@ -76,9 +76,10 @@ for (const name of [
   "THEMES.md",
 ])
   if (existsSync(resolve(root, name))) add(resolve(root, name));
+const seedLimitMiB = 40;
 const total = Object.values(entries).reduce((n, b) => n + b.length, 0);
-if (total > 32 * 1024 * 1024)
-  throw Error("Recreation source and assets exceed the 32 MB seed limit.");
+if (total > seedLimitMiB * 1024 * 1024)
+  throw Error(`Recreation source and assets exceed the ${seedLimitMiB} MiB seed limit.`);
 const bytes = zipSync(entries, { level: 6 });
 writeFileSync(
   resolve(root, "server/recreation-kit.mjs"),

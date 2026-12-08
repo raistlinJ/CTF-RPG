@@ -52,7 +52,7 @@ The example URL and local scroll are illustrative: replace them with your own fi
 | `location` | Required `{x, y}` map tile coordinates, x 0–39 and y 0–27. See the [map guide](README.md#map-coordinates-and-locations). |
 | `region` | Required location clue shown in the treasure journal. |
 | `text` | Required challenge instructions, up to 20,000 characters. YAML `|` preserves paragraphs and line breaks. Supports Markdown: headings, emphasis, lists, links, images, tables, blockquotes, and fenced code blocks. Single line breaks are preserved; embedded HTML is disabled. |
-| `points` | Required reward before hints: an integer from 0 to 10,000. |
+| `points` | Required completion reward: an integer from 0 to 10,000. |
 | `flags` | Required list of accepted answers, each a nonempty string up to 500 characters. Any one correct flag solves the challenge. Quote numeric flags, such as `"24"`. |
 | `caseSensitive` | Optional boolean, default `false`. If `true`, capitalization must match. |
 | `hints` | Optional list of up to 20 hints. Use `[]` or omit it for no hints. |
@@ -106,17 +106,17 @@ hints:
       incantations: [open sesame]
 ```
 
-Taking this hint leaves the blue key and deducts 10 completion points. Keys or incantations earned from other challenges stay in Inventory. Each reward can pay for one hint across the whole team: if two hints cost the same reward, purchasing either makes the other unavailable. Incantation prices show a count to students, keeping unearned phrases private. Manual answers save the team’s remaining rewards and hint costs at submission and award them on first grading. Once a teammate submits, new hints for that challenge are locked for everyone so the saved costs remain consistent.
+Unlocking this hint spends 10 earned expedition points immediately. Completing the challenge still awards the blue key. Keys or incantations earned from other challenges stay in Inventory. Each reward can pay for one hint across the whole team: if two hints cost the same reward, purchasing either makes the other unavailable. Incantation prices show a count to students, keeping unearned phrases private. Manual answers save the team’s remaining rewards at submission and award them on first grading. Once a teammate submits, new hints for that challenge are locked for everyone so the saved costs remain consistent.
 
-Students see hint labels and prices before choosing **Unlock**. Locked hint text is withheld from the browser. Unlocking a hint stores its cost and reveals its text to every current teammate; subsequent requests, teammate purchases, and page reloads do not charge again. Hints can be purchased in any order, including before the student earns any expedition points.
+Students see hint labels and prices before choosing **Unlock**. Locked hint text is withheld from the browser. Unlocking a hint stores its cost and reveals its text to every current teammate; subsequent requests, teammate purchases, and page reloads do not charge again. Players can reveal free hints at zero points. A paid hint requires enough earned expedition points at the time of purchase.
 
-**Hints reduce the reward for their own challenge.** They do not spend points already earned from other challenges. For a 100-point challenge, unlocking 10-point and 20-point hints leaves a 70-point team reward, even when different teammates buy the hints. The journal and challenge window show that remaining reward. Any teammate solving the challenge adds those 70 points to the shared team total once. An incorrect answer has no cost. Free hints have no effect on the reward.
+**Paid hints spend earned expedition points immediately.** A team with 30 points can spend 10 on a hint and see its balance fall to 20. Solving the 100-point challenge then adds 100 points. Team purchases unlock for all current teammates. Any listed key or incantation is withheld from the reward. Hint costs recorded under the previous scoring rules still apply to the completion award.
 
 New hint purchases are blocked after completion. Previously unlocked hints remain available through the API; the map's existing interaction hides collected objects. The server uses atomic inserts to prevent double charges, shared reward double spending, duplicate rewards, or inconsistent scores when teammates solve and purchase at the same time.
 
 Older duplicate purchases count the highest saved point cost once per team/hint and retain all recorded reward forfeitures.
 
-Keep hint IDs stable. Changing a hint's text updates what its purchaser sees; changing its point or item costs does not reprice past purchases. If you remove a purchased hint, its recorded costs still count toward the challenge's reward. Completion stores the final awarded points and items, so later edits do not alter earned rewards. If older stored point costs exceed a newly reduced reward, the remaining points are clamped to zero. Existing hints without `rewardCost` retain their point-only pricing.
+Keep hint IDs stable. Changing a hint's text updates what its purchaser sees; changing its point or item costs does not reprice past purchases. If you remove a purchased hint, its recorded spending and reward forfeitures still apply. Completion stores the final awarded points and items, so later edits do not alter earned rewards. If older stored point costs exceed a newly reduced reward, the remaining points are clamped to zero. Existing hints without `rewardCost` retain their point-only pricing.
 
 ## Download fields and files
 
@@ -174,6 +174,6 @@ Node/SQLite self-hosting automatically adds the hint-purchase table on startup w
 
 Every challenge supports `grading: automatic` (the default) or `grading: manual`, selected with **Answer checking** in the challenge editor. Automatic challenges require accepted flags. Manual challenges accept a written response of up to 20,000 characters and do not require flags. Responses are private to the student and admins, can be updated until graded, and freeze new hint purchases once submitted.
 
-Admins use `/admin/review` (**Manage → Review answers**) to award a whole-number grade from 0 to the submission's saved maximum and provide feedback. Recorded hint costs are subtracted, with a minimum final award of 0. Regrading updates the existing award and scoreboard. Response revisions prevent stale edits or grades from overwriting newer work. Full backups retain responses/grades/feedback; theme and content packs exclude them. Use new IDs for new tests; grading mode cannot be changed after responses or awards exist.
+Admins use `/admin/review` (**Manage → Review answers**) to award a whole-number grade from 0 to the submission's saved maximum and provide feedback. Only point costs recorded under the previous scoring rules can reduce the grade award, with a minimum award of 0. Regrading updates the existing award and scoreboard. Response revisions prevent stale edits or grades from overwriting newer work. Full backups retain responses/grades/feedback; theme and content packs exclude them. Use new IDs for new tests; grading mode cannot be changed after responses or awards exist.
 
 The built-in **Agentic Circuit** theme is available under **Theme → Theme library**. See [the course theme guide](themes/agentic-circuit/README.md) for activation, maps, and test preparation.

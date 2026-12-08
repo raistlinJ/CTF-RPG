@@ -138,6 +138,7 @@ type Challenge = {
     cost: number;
     rewardCost: { keys: string[]; incantationCount: number };
     available: boolean;
+    affordable?: boolean;
     unlocked: boolean;
     text?: string;
   }[];
@@ -449,10 +450,12 @@ export function World({
       ctx.fillStyle = "#eee1ff";
       ctx.font = p.label ? "bold 10px Arial" : "bold 17px Arial";
       ctx.textAlign = "center";
-      if (p.label && p.lock) {
+      if (p.label && (p.lock || p.label.length > 3)) {
         ctx.strokeStyle = "#102532";
-        ctx.strokeText(p.label, p.x * t + 12, p.y * t - 2, t - 6);
-        ctx.fillText(p.label, p.x * t + 12, p.y * t - 2, t - 6);
+        ctx.lineWidth = 3;
+        ctx.strokeText(p.label, p.x * t + 12, p.y * t - 2, 88);
+        ctx.fillText(p.label, p.x * t + 12, p.y * t - 2, 88);
+        ctx.lineWidth = 2;
       } else {
         ctx.fillText(p.label || "⇄", p.x * t + 12, p.y * t + (p.label ? 15 : 18), t - 6);
       }
@@ -1278,7 +1281,7 @@ export default function Game() {
       if (h?.unlocked && !active.hints.some(previous => previous.id === hintId && previous.unlocked)) playEventSound("hintUnlocked");
       setHintMessage(
         h && hintCostLabel(h.cost, h.rewardCost) !== "Free"
-          ? `Hint unlocked. Cost: ${hintCostLabel(h.cost, h.rewardCost)}, deducted once from your team’s completion rewards for this challenge.`
+          ? `Hint unlocked for ${hintCostLabel(h.cost, h.rewardCost)}. You have ${d.score} expedition points available.`
           : "Free hint unlocked.",
       );
     } catch (e) {

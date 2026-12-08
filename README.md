@@ -50,6 +50,9 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0030_social_performance.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0031_notification_revisions.sql
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0032_player_emotes.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0033_emoji_recipients.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0034_entity_emoji_discoveries.sql
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0035_upfront_hint_points.sql
 npm run dev
 ```
 
@@ -67,7 +70,7 @@ Open `/admin` to view the full town and interiors, select locations, and create 
 
 The starting set comes from `content/challenges.yaml`; after the first admin save, the database-backed set is authoritative. The YAML supports challenge text, points, accepted flags, case sensitivity, multiple hints with costs, and downloadable files. See [CHALLENGES.md](CHALLENGES.md) for a complete YAML example, field definitions, scoring, and compatibility with the original format. Flags and locked hint text stay on the server. For REST administration with account login and session cookies, see [REST_API.md](REST_API.md).
 
-Restart your standalone Node server after YAML changes. For Sites, rebuild and republish. Hint purchases persist once per team; hints unlock for all current teammates and costs reduce the team’s reward for that challenge, whoever solves it. Existing completed challenges keep their saved scores.
+Restart your standalone Node server after YAML changes. For Sites, rebuild and republish. A hint purchase unlocks it for all current teammates. Point costs are deducted once from the team’s earned expedition points at purchase time.
 
 Manage optional discovery/solve MP4 or WebM videos, colored keys, incantations, and hint prices in the challenge editor. Cutscenes play in a browser modal; players can press **Space** to skip and can replay unlocked scenes. **Inventory** sits beside **Search nearby**. Configure character dialogue in **Theme → Maps & transport → Non-Player Entities**, then connect solved challenges and spoken-to characters in **Challenges → Dependencies**. See [the admin guide](ADMIN_GUIDE.md#challenge-dependencies) for entity creation, deletion, and progression.
 
@@ -109,7 +112,7 @@ Administrators can use **Manage → Import & backup → Theme, content & backups
 
 Every challenge supports `grading: automatic` (the default) or `grading: manual`, selected with **Answer checking** in the challenge editor. Automatic challenges require accepted flags. Manual challenges accept a written response of up to 20,000 characters and do not require flags. Responses are private to the student and admins, can be updated until graded, and freeze new hint purchases once submitted.
 
-Admins use `/admin/challenges/review` (**Challenges → Grade written answers**) to award a whole-number grade from 0 to the submission's saved maximum and provide feedback. Recorded hint costs are subtracted, with a minimum final award of 0. Regrading updates the existing award and scoreboard. Response revisions prevent stale edits or grades from overwriting newer work. Full backups retain responses/grades/feedback; theme and content packs exclude them. Use new IDs for new tests; grading mode cannot be changed after responses or awards exist.
+Admins use `/admin/challenges/review` (**Challenges → Grade written answers**) to award a whole-number grade from 0 to the submission's saved maximum and provide feedback. Only point costs recorded under the previous scoring rules can reduce the grade award, with a minimum award of 0. Regrading updates the existing award and scoreboard. Response revisions prevent stale edits or grades from overwriting newer work. Full backups retain responses/grades/feedback; theme and content packs exclude them. Use new IDs for new tests; grading mode cannot be changed after responses or awards exist.
 
 The built-in **Agentic Circuit** theme is available under **Theme → Theme library**. See [the course theme guide](themes/agentic-circuit/README.md) for activation, maps, and test preparation.
 

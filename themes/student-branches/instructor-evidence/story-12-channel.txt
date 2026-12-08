@@ -1,0 +1,42 @@
+Verified Volatility 3 output for story-memory.elf
+Captured OS: Debian GNU/Linux 11 x86-64, kernel 5.10.0-46-cloud-amd64.
+The command output below comes from the actual memory capture.
+
+$ /tmp/ja-memory-build/venv/bin/vol -q -f /Users/jcacosta/Documents/GitHub/HTH3/north-pole/theme-packs/STORY-challenges/story-memory.elf -s /Users/jcacosta/Documents/GitHub/HTH3/north-pole/theme-packs/JA-challenges/symbols linux.lsof.Lsof --pid 732
+Volatility 3 Framework 2.28.2
+
+PID	TID	Process	FD	Path	Device	Inode	Type	Mode	Changed	Modified	Accessed	Size
+
+732	732	star-lift	0	/dev/null	0:5	4	CHR	crw-rw-rw-	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	0
+732	732	star-lift	1	/dev/null	0:5	4	CHR	crw-rw-rw-	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	0
+732	732	star-lift	2	/dev/null	0:5	4	CHR	crw-rw-rw-	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	2026-12-07 19:34:56.704000 UTC	0
+732	732	star-lift	3	socket:[13105]	0:8	13105	SOCK	srwxrwxrwx	-	-	-	0
+732	732	star-lift	4	/home/lab/doomwinter/THRONE-CHANNEL.txt	254:1	131233	REG	-rw-r--r--	2026-12-07 19:35:48.070494 UTC	2026-12-07 19:35:48.070494 UTC	2026-12-07 19:35:48.070494 UTC	26
+732	732	star-lift	5	/home/lab/doomwinter/throne-draft-00.txt	254:1	131234	REG	-rw-r--r--	2026-12-07 19:35:48.070494 UTC	2026-12-07 19:35:48.070494 UTC	2026-12-07 19:35:48.070494 UTC	27
+732	732	star-lift	6	/home/lab/doomwinter/throne-draft-01.txt	254:1	131235	REG	-rw-r--r--	2026-12-07 19:35:48.106494 UTC	2026-12-07 19:35:48.106494 UTC	2026-12-07 19:35:48.106494 UTC	27
+732	732	star-lift	7	/home/lab/doomwinter/throne-draft-02.txt	254:1	131236	REG	-rw-r--r--	2026-12-07 19:35:48.106494 UTC	2026-12-07 19:35:48.106494 UTC	2026-12-07 19:35:48.106494 UTC	27
+732	732	star-lift	8	/home/lab/doomwinter/throne-draft-03.txt	254:1	131237	REG	-rw-r--r--	2026-12-07 19:35:48.106494 UTC	2026-12-07 19:35:48.106494 UTC	2026-12-07 19:35:48.106494 UTC	27
+732	732	star-lift	9	/home/lab/doomwinter/throne-draft-04.txt	254:1	131238	REG	-rw-r--r--	2026-12-07 19:35:48.106494 UTC	2026-12-07 19:35:48.106494 UTC	2026-12-07 19:35:48.106494 UTC	27
+732	732	star-lift	10	/home/lab/doomwinter/throne-draft-05.txt	254:1	131239	REG	-rw-r--r--	2026-12-07 19:35:48.106494 UTC	2026-12-07 19:35:48.106494 UTC	2026-12-07 19:35:48.106494 UTC	27
+732	732	star-lift	11	/home/lab/doomwinter/throne-draft-06.txt	254:1	131240	REG	-rw-r--r--	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.106494 UTC	27
+732	732	star-lift	12	/home/lab/doomwinter/throne-draft-07.txt	254:1	131241	REG	-rw-r--r--	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	27
+732	732	star-lift	13	/home/lab/doomwinter/throne-draft-08.txt	254:1	131242	REG	-rw-r--r--	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	27
+732	732	star-lift	14	/home/lab/doomwinter/throne-draft-09.txt	254:1	131243	REG	-rw-r--r--	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	27
+732	732	star-lift	15	/home/lab/doomwinter/throne-draft-10.txt	254:1	131244	REG	-rw-r--r--	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	27
+732	732	star-lift	16	/home/lab/doomwinter/throne-draft-11.txt	254:1	131245	REG	-rw-r--r--	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	2026-12-07 19:35:48.158494 UTC	27
+732	732	star-lift	17	/home/lab/doomwinter/throne-draft-12.txt	254:1	131246	REG	-rw-r--r--	2026-12-07 19:35:48.198494 UTC	2026-12-07 19:35:48.198494 UTC	2026-12-07 19:35:48.198494 UTC	27
+732	732	star-lift	18	/home/lab/doomwinter/throne-draft-13.txt	254:1	131247	REG	-rw-r--r--	2026-12-07 19:35:48.198494 UTC	2026-12-07 19:35:48.198494 UTC	2026-12-07 19:35:48.198494 UTC	27
+732	732	star-lift	19	/home/lab/doomwinter/throne-draft-14.txt	254:1	131248	REG	-rw-r--r--	2026-12-07 19:35:48.198494 UTC	2026-12-07 19:35:48.198494 UTC	2026-12-07 19:35:48.198494 UTC	27
+732	732	star-lift	20	/home/lab/doomwinter/throne-draft-15.txt	254:1	131249	REG	-rw-r--r--	2026-12-07 19:35:48.198494 UTC	2026-12-07 19:35:48.198494 UTC	2026-12-07 19:35:48.198494 UTC	27
+732	732	star-lift	21	/home/lab/doomwinter/throne-draft-16.txt	254:1	131250	REG	-rw-r--r--	2026-12-07 19:35:48.198494 UTC	2026-12-07 19:35:48.198494 UTC	2026-12-07 19:35:48.198494 UTC	27
+732	732	star-lift	22	/home/lab/doomwinter/throne-draft-17.txt	254:1	131252	REG	-rw-r--r--	2026-12-07 19:35:48.246494 UTC	2026-12-07 19:35:48.246494 UTC	2026-12-07 19:35:48.246494 UTC	27
+
+$ /tmp/ja-memory-build/venv/bin/vol -q -f /Users/jcacosta/Documents/GitHub/HTH3/north-pole/theme-packs/STORY-challenges/story-memory.elf -s /Users/jcacosta/Documents/GitHub/HTH3/north-pole/theme-packs/JA-challenges/symbols linux.pagecache.InodePages --find /home/lab/doomwinter/THRONE-CHANNEL.txt --dump
+Volatility 3 Framework 2.28.2
+
+PageVAddr	PagePAddr	MappingAddr	Index	DumpSafe	Flags	Output File
+
+0xf58b8079f500	0x1e7d4000	0x90c282bc6c58	0	True	lru,private,reported,slob_free,uptodate	inode_0x90c282bc6ae0.dmp
+
+Recovered file:
+SEAL=FLAG{THRONE_CHANNEL}

@@ -238,7 +238,7 @@ test("100 maps and 500 challenges work through pack imports, dependencies, bulk 
   assert.equal(snapshot.challenges.length, 500);
 });
 
-test("student branch packs import an empty catalog with six student branches and a Misc branch", async (t) => {
+test("student branch packs import JA and Story routes with videos, locks, and hidden paths", async (t) => {
   const { sqlite, client } = setup();
   t.after(() => sqlite.close());
   const admin = client();
@@ -256,17 +256,42 @@ test("student branch packs import an empty catalog with six student branches and
     readFileSync("theme-packs/student-branches-content.zip"),
   ));
   assert.equal(result.status, 200, JSON.stringify(result.data));
-  assert.equal((await admin("/api/admin/packs")).data.challengeCount, 0);
+  assert.equal((await admin("/api/admin/packs")).data.challengeCount, 40);
+  const packedContent = parse(strFromU8(unzipSync(readFileSync("theme-packs/student-branches-content.zip"))["content.yaml"]));
+  const expectedHintCosts = [[0, 0], [0, 1], [0, 1], [1, 2], [2, 3]];
+  assert.equal(packedContent.challenges.length, 40);
+  for (const challenge of packedContent.challenges) {
+    const level = Number(challenge.id.slice(-2)) - 1;
+    const costs = challenge.id.startsWith("ja-") ? expectedHintCosts[level] : challenge.points === 3 ? [0, 1] : challenge.points === 5 ? [1, 2] : [2, 3];
+    assert.deepEqual(challenge.hints.map(hint => hint.cost), costs, challenge.id);
+    assert.equal(new Set(challenge.hints.map(hint => hint.id)).size, 2, challenge.id);
+    assert.deepEqual(challenge.downloads, [], challenge.id);
+    assert.match(challenge.text, /\/home\/kali\/Desktop\/Challenges\/JA\//, challenge.id);
+    if (challenge.id.startsWith("story-")) {
+      assert.ok(challenge.discoveryVideo);
+      assert.ok(challenge.solveVideo);
+    }
+  }
+  assert.equal(packedContent.challenges.filter(challenge => challenge.id.startsWith("story-")).length, 15);
+  assert.equal(packedContent.challenges.find(challenge => challenge.id === "story-15").icon, "boss");
+  assert.equal(packedContent.challenges.find(challenge => challenge.id === "story-15").solveVideo, "/videos/student-branches/story/story-ending.mp4");
 
   const { theme: { world } } = (await admin("/api/config")).data;
   const engine = createWorld(world);
   const hub = world.startMap;
   const links = world.transports.filter(link => link.map === hub);
   const branchNames = { MK: "MK", AA: "AA", JM: "JM", HT: "HT", AY: "AY", JA: "JA", MSC: "Misc" };
-  assert.equal(world.maps.length, 64);
-  assert.equal(world.transports.length, 63);
+  assert.equal(world.maps.length, 65);
+  assert.equal(world.transports.length, 64);
+  assert.equal(world.maps.filter(map => map.id.startsWith("ja-")).length, 5);
+  assert.equal(world.transports.filter(link => link.map === "ja-orbital-station" && link.lock?.type === "key").length, 3);
+  assert.equal(world.entities.filter(entity => entity.map.startsWith("ja-")).length, 5);
+  const packedTheme = parse(strFromU8(unzipSync(readFileSync("theme-packs/student-branches-theme.zip"))["theme.yaml"]));
+  assert.deepEqual(packedTheme.world.entities.find(entity => entity.id === "ja-frost-cache").dependsOn, ["npe:ja-rocket:briefing"]);
+  assert.deepEqual(packedTheme.world.entities.find(entity => entity.id === "ja-snowflake-cache").dependsOn, ["npe:ja-strange:briefing"]);
+  assert.deepEqual(packedTheme.world.entities.find(entity => entity.id === "story-star-sigil").dependsOn, ["npe:story-surfer:briefing"]);
   assert.equal(engine.portals.length, 0);
-  assert.deepEqual(engine.transportTiles(hub).map(tile => tile.label), Object.keys(branchNames));
+  assert.deepEqual(engine.transportTiles(hub).map(tile => tile.label), [...Object.keys(branchNames), "STY"]);
   const visited = new Set([hub]);
   const enter = (link, travel = []) => {
     const { x, y } = link.location;
@@ -275,18 +300,18 @@ test("student branch packs import an empty catalog with six student branches and
     );
     assert.ok(direction, `No approach for ${link.id}`);
     const [dx, dy] = direction;
-    const arrived = engine.step({ map: link.map, pos: { x: x - dx, y: y - dy }, travel }, dx, dy);
+    const arrived = engine.step({ map: link.map, pos: { x: x - dx, y: y - dy }, travel }, dx, dy, link.lock ? [link.id] : []);
     assert.equal(arrived.map, link.to);
     assert.equal(visited.has(arrived.map), false);
     visited.add(arrived.map);
     return arrived;
   };
-  for (const entrance of links) {
+  for (const entrance of links.filter(link => link.label !== "STY")) {
     const branch = enter(entrance);
     const name = branchNames[entrance.label];
     assert.ok(engine.mapName(branch.map).startsWith(`${name} `));
     const destinations = world.transports.filter(link => link.map === branch.map);
-    assert.equal(destinations.length, 8);
+    assert.equal(destinations.length, entrance.label === "JA" ? 4 : 8);
     for (const [index, link] of destinations.entries()) {
       const destination = enter(link, branch.travel);
       assert.equal(link.label, `${entrance.label.slice(0, 2)}${index + 1}`);
@@ -301,6 +326,14 @@ test("student branch packs import an empty catalog with six student branches and
       assert.deepEqual(returned.pos, link.location);
       assert.deepEqual(returned.travel, branch.travel);
     }
+  }
+  let storyMap = enter(links.find(link => link.label === "STY"));
+  assert.ok(engine.mapName(storyMap.map).startsWith("Story ·"));
+  for (const nextId of ["story-depot-door", "story-tunnel-door", "story-orbit-door", "story-throne-door"]) {
+    const link = world.transports.find(item => item.id === nextId);
+    assert.equal(link.map, storyMap.map);
+    storyMap = enter(link, storyMap.travel);
+    assert.ok(engine.mapName(storyMap.map).startsWith("Story ·"));
   }
   assert.equal(visited.size, world.maps.length);
 });

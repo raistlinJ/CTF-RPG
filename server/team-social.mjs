@@ -77,17 +77,25 @@ export async function teamScores(db, config, includeDisabled = false) {
       .all()
   ).results;
   const awards = new Map();
+  const eligibleMembers = new Set();
   for (const r of rows) {
     const cfg = config.accounts.users.find((a) => a.username === r.username);
     if (
       (r.managed ? r.role : cfg?.role || "student") === "student" &&
       (registrationOpen || cfg || r.provisioned)
     ) {
+      eligibleMembers.add(r.username);
       const key = JSON.stringify([r.team, r.challenge]);
       const previous = awards.get(key) || 0;
       scores.set(r.team, (scores.get(r.team) || 0) + Math.max(0, r.score - previous));
       awards.set(key, Math.max(previous, r.score));
     }
+  }
+  const hintSpends = (await db.prepare(`SELECT m.team,s.username,SUM(p.cost) AS cost
+    FROM purchased_hints p JOIN team_members m ON m.user=p.user JOIN students s ON s.id=p.user
+    WHERE p.paid_upfront=1 GROUP BY m.team,s.username`).bind().all()).results;
+  for (const row of hintSpends) {
+    if (eligibleMembers.has(row.username)) scores.set(row.team, Math.max(0, (scores.get(row.team) || 0) - row.cost));
   }
   const gifts = (await db.prepare(`SELECT team,SUM(points) AS points FROM team_point_awards ${includeDisabled ? '' : 'WHERE EXISTS(SELECT 1 FROM teams t WHERE t.id=team_point_awards.team AND t.disabled=0)'} GROUP BY team`).bind().all()).results;
   for (const gift of gifts) scores.set(gift.team, (scores.get(gift.team) || 0) + gift.points);

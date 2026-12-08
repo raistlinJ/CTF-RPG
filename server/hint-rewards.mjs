@@ -1,14 +1,16 @@
 import { emptyInventory, normalizeIncantation } from "../lib/inventory-data.mjs";
 import { completionUsersSQL } from "./team-progress.mjs";
 
-// Preserve historical prices, but charge a hint only once across teammates.
-export const sharedHintCostSQL = `COALESCE((SELECT SUM(cost) FROM (
+// Only purchases made under the previous rules reduce the completion award.
+export const deferredHintCostSQL = `COALESCE((SELECT SUM(cost) FROM (
   SELECT MAX(cost) AS cost FROM purchased_hints
   WHERE user IN (${completionUsersSQL()}) AND challenge=? GROUP BY hint
+  HAVING MAX(paid_upfront)=0
 )),0)`;
 
 export async function playerHints(db, user) {
   const rows = (await db.prepare(`SELECT challenge,hint,MAX(cost) AS cost,
+    CASE WHEN MAX(paid_upfront)=0 THEN MAX(cost) ELSE 0 END AS deferred_cost,
     json_group_array(reward_cost) AS reward_costs FROM purchased_hints
     WHERE user IN (${completionUsersSQL()}) GROUP BY challenge,hint ORDER BY challenge,hint`).bind(user).all()).results;
   return rows.map(({ reward_costs, ...hint }) => {

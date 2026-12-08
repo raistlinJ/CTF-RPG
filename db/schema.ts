@@ -51,6 +51,7 @@ export const purchasedHints = sqliteTable(
     hint: text("hint").notNull(),
     cost: integer("cost").notNull(),
     rewardCost: text("reward_cost").notNull().default('{"keys":[],"incantations":[]}'),
+    paidUpfront: integer("paid_upfront").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.user, t.challenge, t.hint] })],
 );

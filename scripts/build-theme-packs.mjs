@@ -33,5 +33,13 @@ for (const name of ["north-pole", "agentic-circuit", "halloween", "solstice-vang
   pack(name + "-demo-content","content.yaml",{format:"quest-content",version:1,challenges},[...new Set(challenges.flatMap(c=>[...c.downloads.map(d=>d.url),c.discoveryVideo,c.solveVideo]).filter(p=>p?.startsWith("/")))]);
 }
 const studentTheme = parseTheme(studentBranches);
+const studentChallenges = [
+  ...parseChallenges(read("themes/student-branches/challenges.yaml"), studentTheme.world.maps.map(m=>m.id), false),
+  ...parseChallenges(read("themes/student-branches/story-challenges.yaml"), studentTheme.world.maps.map(m=>m.id), false),
+];
+validateProgressionDependencies(studentChallenges, studentTheme.world.entities);
+const studentWorld = createWorld(studentTheme.world);
+for (const c of studentChallenges) if (!challengeLocationAvailable(studentWorld,studentChallenges,c.map,c.location.x,c.location.y,c.id,c)) throw Error(`Invalid student challenge footprint: ${c.id}`);
+writeFileSync(resolve(root,"themes/student-branches/content.json"),JSON.stringify(studentChallenges,null,2)+"\n");
 pack("student-branches-theme", "theme.yaml", studentTheme, themeAssetPaths(studentTheme));
-pack("student-branches-content", "content.yaml", { format: "quest-content", version: 1, challenges: [] }, []);
+pack("student-branches-content", "content.yaml", { format: "quest-content", version: 1, challenges: studentChallenges }, [...new Set(studentChallenges.flatMap(c=>[...c.downloads.map(d=>d.url),c.discoveryVideo,c.solveVideo]).filter(p=>p?.startsWith("/")))]);

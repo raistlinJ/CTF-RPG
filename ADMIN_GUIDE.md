@@ -67,13 +67,13 @@ The admin-only `POST /api/admin/teams` bulk API accepts `{action, teams: [{id, r
 
 ## Theme and content packs
 
-Administrators can use **Manage → Import & backup → Theme, content & backups** (`/admin/data`) to export/import reusable themes separately from challenge content. Themes own map artwork/layout, entrances, characters/sprites, and MIDI; content owns challenge text/flags/points/hints/locations/downloads. Neither includes accounts or progress. Full backup still includes the complete system, including imported assets and the active theme. See [THEMES.md](THEMES.md) for formats, limits, authoring, and paired imports. Self-hosters must preserve `data/pack-assets` together with their SQLite database (the Docker data volume already covers it).
+Administrators can use **Manage → Import & backup → Packs & full backup** (`/admin/data`) to download a complete backup, import a theme or challenge set, and export reusable packs. A full backup includes accounts and progress and comes with restore instructions. Theme packs own map artwork/layout, entrances, characters/sprites, and MIDI; content packs own challenge text/flags/points/hints/locations/downloads. Packs exclude accounts and progress. See [THEMES.md](THEMES.md) for formats, limits, authoring, and paired imports. Self-hosters must preserve `data/pack-assets` together with their SQLite database (the Docker data volume already covers it).
 
 ## Automatic and manual grading
 
 Every challenge supports `grading: automatic` (the default) or `grading: manual`, selected with **Answer checking** in the challenge editor. Automatic challenges require accepted flags. Manual challenges accept a written response of up to 20,000 characters and do not require flags. Responses are private to the student and admins, can be updated until graded, and freeze new hint purchases once submitted.
 
-Admins use `/admin/challenges/review` (**Challenges → Grade written answers**) to award a whole-number grade from 0 to the submission's saved maximum and provide feedback. Recorded team hint costs are subtracted, with a minimum final award of 0. A teammate’s written submission locks new hints for that challenge across the team. Regrading updates the existing award and scoreboard. Response revisions prevent stale edits or grades from overwriting newer work. Full backups retain responses/grades/feedback; theme and content packs exclude them. Use new IDs for new tests; grading mode cannot be changed after responses or awards exist.
+Admins use `/admin/challenges/review` (**Challenges → Grade written answers**) to award a whole-number grade from 0 to the submission's saved maximum and provide feedback. Paid hints debit the team’s earned expedition points when unlocked. Only point costs recorded under the previous scoring rules can reduce the grade award. A teammate’s written submission locks new hints for that challenge across the team. Regrading updates the existing award and scoreboard. Response revisions prevent stale edits or grades from overwriting newer work. Full backups retain responses/grades/feedback; theme and content packs exclude them. Use new IDs for new tests; grading mode cannot be changed after responses or awards exist.
 
 The built-in **Agentic Circuit** theme is available under **Theme → Theme library**. See [the course theme guide](themes/agentic-circuit/README.md) for activation, maps, and test preparation.
 
@@ -222,7 +222,7 @@ Compatibility differences are shown in the preview:
 - Dynamic challenges use their current exported value as a fixed point count. Live decay is not reproduced.
 - Missing prerequisite references and unsupported requirement fields keep the affected challenge hidden for review; valid connections and original requirements are retained. Malformed requirements, self-dependencies, and dependency loops reject the import. Locked challenges remain fully hidden rather than showing CTFd's anonymized or preview placeholders. Existing imports are not retroactively changed.
 - Multi-flag logic, hint prerequisites, plugin behavior, and attempt limits are not executed. Affected challenges stay hidden until reviewed.
-- Hint costs remain exact, but CTF-RPG deducts costs from that challenge's reward and clamps awards at zero. CTFd charges hints against the overall scoreboard balance.
+- Imported point costs are charged against earned expedition points when the player unlocks each hint.
 - Markdown source and links are preserved. Embedded HTML and plugin interfaces are not executed. Runtime containers/services must be hosted separately.
 - Prior solves/fails, awards, pages, CTFd notifications, ratings, and custom account fields are not migrated as live game state. Historical solutions remain private source details. Hidden-account/team scoreboard state has no direct equivalent.
 
@@ -303,7 +303,7 @@ Canonical pages are `/admin/challenges/review`, `/admin/data`, `/admin/data/ctfd
 
 ## Appearance catalogs and new locations
 
-**Theme → Appearances** separates character appearances into **Players**, **Non-playable**, and **Admins**, with additional **Bosses** and **Map artwork** tabs. A shared player/non-playable appearance appears in both corresponding categories. The reserved administrator appearance is configured in Admins. New player and non-playable appearances have their own name/image forms. Upload images in **Media Library → Images**, then assign them here; map backgrounds are assigned in Map artwork. Switching tabs keeps drafts; **Save appearances** saves every tab together.
+**Theme → Appearances** separates character appearances into **Players**, **Non-playable**, and **Admins**, with additional **Bosses** and **Map artwork** tabs. A shared player/non-playable appearance appears in both corresponding categories. The reserved administrator appearance is configured in Admins. When you name a new player, non-playable, or boss appearance or add a map, open the **Image** dropdown. Choose **Upload new image…** at the top or select artwork already in the theme. Switching tabs keeps your drafts. **Upload & save** attaches the selected files and saves all tabs together.
 
 Under **Bosses**, give **Add a boss appearance** a name and image. It becomes a choice in the challenge editor’s **Boss appearance** dropdown and uses the challenge’s selected 1 × 1, 2 × 2 or 3 × 3 allocation. A theme supports up to 30 custom bosses in addition to the six built-in styles. Theme YAML stores their stable `boss-...` IDs and labels in `bosses`, and their images in `bossSprites`; content references that ID in `bossStyle`. A content pack used with a theme missing its custom appearance retains the reference and displays a classic fallback until that appearance is supplied or changed.
 

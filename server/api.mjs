@@ -1,4 +1,4 @@
-import { playerCompletions, sharedCompletionsSQL, unsolvedForTeamSQL, completionUsersSQL } from "./team-progress.mjs";
+import { playerCompletions, sharedCompletionsSQL, unsolvedForTeamSQL, completionUsersSQL, sharedHintSpendSQL, expeditionBalanceSQL } from "./team-progress.mjs";
 import { invalidateSharedCache } from './shared-cache.mjs';
 import { bulkChallengeVisibility } from "./challenge-bulk.mjs";
 import { playerMilestones } from "./progression.mjs";
@@ -19,7 +19,7 @@ import { handleChallengeFileUpload } from "./challenge-files.mjs";
 import { byteRange } from "./byte-range.mjs";
 import { inventoryState, accessibleMaps, unlockTransport } from "./inventory.mjs";
 import { publicTheme, emptyInventory, rewardsAfterHints, normalizeIncantation } from "../lib/inventory.mjs";
-import { hintAdjustedRewardsSQL, hintAdjustedRewardsBindings, hintRewardAvailabilitySQL, normalizedHintRewardCost, sharedHintCostSQL, playerHints } from "./hint-rewards.mjs";
+import { hintAdjustedRewardsSQL, hintAdjustedRewardsBindings, hintRewardAvailabilitySQL, normalizedHintRewardCost, deferredHintCostSQL, playerHints } from "./hint-rewards.mjs";
 import { challengeSettings, visibleChallenges, handleChallengeSettings } from "./challenge-visibility.mjs";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import {
@@ -123,7 +123,7 @@ function createRequestApi({
     const rows = (
       await db
         .prepare(
-          `SELECT students.*,teams.id AS team_id,teams.name AS team_name,(SELECT COALESCE(SUM(points),0) FROM (${sharedCompletionsSQL("students.id")})) AS score,(SELECT COUNT(*) FROM (${sharedCompletionsSQL("students.id")})) AS completed FROM students LEFT JOIN team_members ON team_members.user=students.id LEFT JOIN teams ON teams.id=team_members.team ORDER BY username`,
+          `SELECT students.*,teams.id AS team_id,teams.name AS team_name,${expeditionBalanceSQL("students.id")} AS score,(SELECT COUNT(*) FROM (${sharedCompletionsSQL("students.id")})) AS completed FROM students LEFT JOIN team_members ON team_members.user=students.id LEFT JOIN teams ON teams.id=team_members.team ORDER BY username`,
         )
         .bind()
         .all()
@@ -165,6 +165,8 @@ function createRequestApi({
     const current = await catalog();
     const settings = await challengeSettings(db);
     const completions = await playerCompletions(db, userId);
+    const { spent } = await db.prepare(`SELECT ${sharedHintSpendSQL()} AS spent`).bind(userId).first();
+    const score = Math.max(0, completions.reduce((sum, r) => sum + r.points, 0) - spent);
     const { rewardsByChallenge, ...items } = await inventoryState(db, userId, theme);
     const maps = accessibleMaps(theme, items.unlockedTransports, startMap);
     const solvedIds = new Set(completions.map(r => r.challenge));
@@ -191,6 +193,7 @@ function createRequestApi({
       challenges: challenges.map((c) => {
         const bought = purchases.filter((p) => p.challenge === c.id);
         const hintCost = bought.reduce((sum, p) => sum + p.cost, 0);
+        const deferredCost = bought.reduce((sum, p) => sum + p.deferred_cost, 0);
         const award = completions.find((r) => r.challenge === c.id);
         const response = responses.find((r) => r.challenge === c.id && r.user === (award?.user || userId));
         const rewards = rewardsByChallenge[c.id] || (response ? JSON.parse(response.rewards_payload) : rewardsAfterHints(c.rewards || emptyInventory(), bought.map(p => JSON.parse(p.reward_cost))));
@@ -223,11 +226,11 @@ function createRequestApi({
           remainingPoints: Math.max(
             0,
             (response?.max_points ?? c.points) -
-              (response?.hint_cost ?? hintCost),
+              (response?.hint_cost ?? deferredCost),
           ),
           awardedPoints: award?.points ?? null,
           solvedByYou: award ? award.user === userId : null,
-          hintCost: response?.hint_cost ?? hintCost,
+          hintCost,
           hintsLocked: !!award || responses.some(r => r.challenge === c.id),
           hints: c.hints.map((h) => {
             const purchased = bought.find((p) => p.hint === h.id);
@@ -239,6 +242,7 @@ function createRequestApi({
               cost: purchased?.cost ?? h.cost,
               rewardCost: { keys: rewardCost.keys, incantationCount: rewardCost.incantations.length },
               available,
+              affordable: !!purchased || score >= h.cost,
               unlocked: !!purchased,
               ...(purchased ? { text: h.text } : {}),
             };
@@ -258,7 +262,7 @@ function createRequestApi({
           .all()
       ).results.map((r) => r.challenge),
       solved: completions.map((r) => r.challenge),
-      score: completions.reduce((sum, r) => sum + r.points, 0),
+      score,
     };
   }
   async function dispatch(req) {
@@ -1151,10 +1155,10 @@ function createRequestApi({
           // One atomic statement prevents duplicate charges, shared-reward double spending, and purchase/solve races.
           await db
             .prepare(
-              `INSERT OR IGNORE INTO purchased_hints(user,challenge,hint,cost,reward_cost)
-            SELECT ?,?,?,?,? WHERE ${unsolvedForTeamSQL} AND NOT EXISTS(SELECT 1 FROM written_responses WHERE user IN (${completionUsersSQL()}) AND challenge=?) AND NOT EXISTS(SELECT 1 FROM purchased_hints WHERE user IN (${completionUsersSQL()}) AND challenge=? AND hint=?) AND ${hintRewardAvailabilitySQL} AND ${gate}`,
+              `INSERT OR IGNORE INTO purchased_hints(user,challenge,hint,cost,reward_cost,paid_upfront)
+            SELECT ?,?,?,?,?,1 WHERE ${unsolvedForTeamSQL} AND NOT EXISTS(SELECT 1 FROM written_responses WHERE user IN (${completionUsersSQL()}) AND challenge=?) AND NOT EXISTS(SELECT 1 FROM purchased_hints WHERE user IN (${completionUsersSQL()}) AND challenge=? AND hint=?) AND ${hintRewardAvailabilitySQL} AND ${expeditionBalanceSQL()}>=? AND ${gate}`,
             )
-            .bind(u.id, c.id, hint.id, hint.cost, rewardCost, u.id, c.id, u.id, c.id, u.id, c.id, hint.id, u.id, c.id, rewardCost, u.id, c.id, rewardCost, ...versions)
+            .bind(u.id, c.id, hint.id, hint.cost, rewardCost, u.id, c.id, u.id, c.id, u.id, c.id, hint.id, u.id, c.id, rewardCost, u.id, c.id, rewardCost, u.id, u.id, hint.cost, ...versions)
             .run();
           if (!(await db.prepare(`SELECT ${gate} AS valid`).bind(...versions).first())?.valid) return changed();
           const purchase = await db
@@ -1163,7 +1167,9 @@ function createRequestApi({
             )
             .bind(u.id, c.id, hint.id)
             .first();
-          if (!purchase)
+          if (!purchase) {
+            const { balance } = await db.prepare(`SELECT ${expeditionBalanceSQL()} AS balance`).bind(u.id, u.id).first();
+            if (balance < hint.cost) return json({ error: `This hint costs ${hint.cost} ${hint.cost === 1 ? "point" : "points"}. You have ${balance} available.` }, 409);
             return json(
               {
                 error:
@@ -1171,6 +1177,7 @@ function createRequestApi({
               },
               409,
             );
+          }
           return json({ ...(await gameState(u.id, admin, u.spawn.map)), unlockedHint: hint.id });
         }
         if (action !== undefined && action !== "answer")
@@ -1190,7 +1197,7 @@ function createRequestApi({
           const r = await db
             .prepare(
               `INSERT INTO written_responses(user,challenge,answer,question,object,max_points,rewards_payload,hint_cost,submitted_at,submitted_team,revision)
-            SELECT ?,?,?,?,?,?,${hintAdjustedRewardsSQL},${sharedHintCostSQL},?,COALESCE((SELECT t.name FROM team_members m JOIN teams t ON t.id=m.team WHERE m.user=?),''),1 WHERE ${unsolvedForTeamSQL} AND COALESCE((SELECT revision FROM written_responses WHERE user=? AND challenge=?),0)=? AND ${gate}
+            SELECT ?,?,?,?,?,?,${hintAdjustedRewardsSQL},${deferredHintCostSQL},?,COALESCE((SELECT t.name FROM team_members m JOIN teams t ON t.id=m.team WHERE m.user=?),''),1 WHERE ${unsolvedForTeamSQL} AND COALESCE((SELECT revision FROM written_responses WHERE user=? AND challenge=?),0)=? AND ${gate}
             ON CONFLICT(user,challenge) DO UPDATE SET answer=excluded.answer,submitted_at=excluded.submitted_at,submitted_team=excluded.submitted_team,revision=written_responses.revision+1 WHERE written_responses.grade IS NULL AND written_responses.revision=?`,
             )
             .bind(
@@ -1233,7 +1240,7 @@ function createRequestApi({
         if (!correct) { const result = await attempt.run(); if (!(result.meta?.changes ?? result.changes)) return changed(); return json({correct:false}); }
         // Record the attempt and award points together; duplicate solves still award once.
         const results = await db.batch([attempt, db.prepare(`INSERT OR IGNORE INTO solved(user,challenge,points)
-          SELECT ?,?,MAX(0,?-${sharedHintCostSQL}) WHERE ${unsolvedForTeamSQL} AND ${gate}`)
+          SELECT ?,?,MAX(0,?-${deferredHintCostSQL}) WHERE ${unsolvedForTeamSQL} AND ${gate}`)
           .bind(u.id,c.id,c.points,u.id,c.id,u.id,c.id,...versions),
           db.prepare(`INSERT OR IGNORE INTO earned_rewards(user,challenge,payload) SELECT user,challenge,${hintAdjustedRewardsSQL} FROM solved WHERE user=? AND challenge=? AND ${gate}`).bind(...hintAdjustedRewardsBindings(c.rewards,u.id,c.id),u.id,c.id,...versions)]);
         if (!(results[0].meta?.changes ?? results[0].changes)) return changed();

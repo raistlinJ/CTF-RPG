@@ -74,14 +74,15 @@ test('combined, item, point and free costs charge once, redact phrases, and pres
     assert.ok(purchases.every(r=>r.status===200));
     assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM purchased_hints WHERE challenge='quest'").get().n,1);
     state=(await alice('/api/game')).data;
-    assert.equal(quest(state).remainingPoints,90);
+    assert.equal(state.score,90);
+    assert.equal(quest(state).remainingPoints,100);
     assert.deepEqual(quest(state).rewards,{keys:['blue'],incantationCount:1});
     assert.equal(quest(state).hints[1].available,false);
     assert.equal((await alice('/api/game',hint('alternative'))).status,409);
     assert.deepEqual(state.inventory,{keys:['red'],incantations:[phrase]});
     for(const id of ['item','points','free'])assert.equal((await alice('/api/game',hint(id))).status,200);
     const result=await alice('/api/game',{id:'quest',answer:'answer'});
-    assert.equal(result.status,200);assert.equal(result.data.awardedPoints,85);
+    assert.equal(result.status,200);assert.equal(result.data.awardedPoints,100);assert.equal(result.data.score,185);
     assert.deepEqual(result.data.inventory,{keys:['red','blue'],incantations:[phrase]});
     assert.deepEqual(JSON.parse(sqlite.prepare("SELECT payload FROM earned_rewards WHERE challenge='quest'").get().payload),{keys:['blue'],incantations:[]});
     assert.equal((await alice('/api/game',hint('combined'))).status,200);
@@ -93,17 +94,20 @@ test('combined, item, point and free costs charge once, redact phrases, and pres
 test('shared reward purchases and simultaneous solve/purchase cannot double spend or bypass costs',async()=>{
   const {sqlite,client}=setup();try {
     const alice=client();await login(alice);
+    await alice('/api/game',{id:'other',answer:'answer'});
     const r=await Promise.all([alice('/api/game',hint('combined')),alice('/api/game',hint('alternative'))]);
     assert.deepEqual(r.map(v=>v.status).sort(),[200,409]);
     const bought=sqlite.prepare('SELECT cost,reward_cost FROM purchased_hints').get();
     const solved=(await alice('/api/game',{id:'quest',answer:'answer'})).data;
-    assert.equal(solved.awardedPoints,100-bought.cost);assert.deepEqual(solved.inventory.keys,['blue']);
+    assert.equal(solved.awardedPoints,100);assert.equal(solved.score,200-bought.cost);
+    assert.deepEqual(JSON.parse(sqlite.prepare("SELECT payload FROM earned_rewards WHERE challenge='quest'").get().payload).keys,['blue']);
     for(let i=0;i<5;i++) {
       const player=client();await login(player,'race'+i);
+      sqlite.prepare("INSERT INTO solved(user,challenge,points) SELECT id,'opening-balance',10 FROM students WHERE username=?").run('race'+i);
       const [purchase,answer]=await Promise.all(i%2 ? [player('/api/game',hint('combined')),player('/api/game',{id:'quest',answer:'answer'})] : [player('/api/game',{id:'quest',answer:'answer'}),player('/api/game',hint('combined'))]).then(rows=>i%2?rows:[rows[1],rows[0]]);
       assert.equal(answer.status,200);
       const state=(await player('/api/game')).data;
-      if(purchase.status===200) {assert.equal(quest(state).awardedPoints,90);assert.deepEqual(state.inventory.keys,['blue']);assert.ok(!state.inventory.incantations.includes(phrase));}
+      if(purchase.status===200) {assert.equal(quest(state).awardedPoints,100);assert.equal(state.score,100);assert.deepEqual(state.inventory.keys,['blue']);assert.ok(!state.inventory.incantations.includes(phrase));}
       else {assert.equal(purchase.status,409);assert.equal(quest(state).awardedPoints,100);assert.deepEqual(state.inventory.keys,['red','blue']);assert.ok(state.inventory.incantations.includes(phrase));}
     }
   } finally {sqlite.close();}
@@ -112,6 +116,7 @@ test('shared reward purchases and simultaneous solve/purchase cannot double spen
 test('historical prices survive edits and removal; manual first submissions freeze filtered awards through grading',async()=>{
   const {sqlite,client}=setup();try {
     const alice=client(),admin=client();await login(alice);await login(admin,'teacher');
+    sqlite.prepare("INSERT INTO solved(user,challenge,points) SELECT id,'opening-balance',25 FROM students WHERE username='alice'").run();
     await alice('/api/game',hint('combined'));await alice('/api/game',hint('combined','written'));
     await alice('/api/game',{id:'written',answer:'First reasoning',revision:0});
     assert.equal((await alice('/api/game',hint('points','written'))).status,409);
@@ -126,18 +131,18 @@ test('historical prices survive edits and removal; manual first submissions free
     assert.deepEqual(quest(replay).rewards.keys,['blue','gold']);
     const old=current.challenges.find(c=>c.id==='quest');
     assert.equal((await admin('/api/admin/challenges',{revision:current.revision,editingId:'quest',challenge:{...old,hints:[]}})).status,200);
-    assert.equal((await alice('/api/game',{id:'quest',answer:'answer'})).data.awardedPoints,90);
+    assert.equal((await alice('/api/game',{id:'quest',answer:'answer'})).data.awardedPoints,100);
     assert.deepEqual(JSON.parse(sqlite.prepare("SELECT payload FROM earned_rewards WHERE challenge='quest'").get().payload),{keys:['blue','gold'],incantations:['Blue moon','New phrase']});
     await alice('/api/game',{id:'written',answer:'Revised reasoning',revision:1});
     const pending=sqlite.prepare('SELECT rewards_payload,hint_cost FROM written_responses').get();
-    assert.equal(pending.hint_cost,10);assert.deepEqual(JSON.parse(pending.rewards_payload),{keys:['blue'],incantations:['Blue moon']});
+    assert.equal(pending.hint_cost,0);assert.deepEqual(JSON.parse(pending.rewards_payload),{keys:['blue'],incantations:['Blue moon']});
     let row=(await admin('/api/admin/review')).data.responses[0];
     assert.equal((await admin('/api/admin/review',{user:row.user,challenge:row.challenge,revision:row.revision,grade:0})).status,200);
     const earned=JSON.parse(sqlite.prepare("SELECT payload FROM earned_rewards WHERE challenge='written'").get().payload);
     assert.deepEqual(earned,{keys:['blue'],incantations:['Blue moon']});
     row=(await admin('/api/admin/review?status=graded')).data.responses[0];
     assert.equal((await admin('/api/admin/review',{user:row.user,challenge:row.challenge,revision:row.revision,grade:100})).status,200);
-    assert.equal(sqlite.prepare("SELECT points FROM solved WHERE challenge='written'").get().points,90);
+    assert.equal(sqlite.prepare("SELECT points FROM solved WHERE challenge='written'").get().points,100);
     assert.deepEqual(JSON.parse(sqlite.prepare("SELECT payload FROM earned_rewards WHERE challenge='written'").get().payload),earned);
   } finally {sqlite.close();}
 });
@@ -146,13 +151,14 @@ test('a simultaneous hint and first manual submission records matching point and
   const {sqlite,client}=setup();try {
     for(let i=0;i<2;i++) {
       const player=client();await login(player,'writtenrace'+i);
+      sqlite.prepare("INSERT INTO solved(user,challenge,points) SELECT id,'opening-balance',10 FROM students WHERE username=?").run('writtenrace'+i);
       const buy=()=>player('/api/game',hint('combined','written'));
       const submit=()=>player('/api/game',{id:'written',answer:'Reasoning',revision:0});
       const rows=await Promise.all(i?[buy(),submit()]:[submit(),buy()]);
       const purchase=rows[i?0:1],answer=rows[i?1:0];assert.equal(answer.status,200);
       const user=sqlite.prepare('SELECT id FROM students WHERE username=?').get('writtenrace'+i).id;
       const saved=sqlite.prepare('SELECT hint_cost,rewards_payload FROM written_responses WHERE user=?').get(user);
-      if(purchase.status===200) {assert.equal(saved.hint_cost,10);assert.deepEqual(JSON.parse(saved.rewards_payload),{keys:['blue'],incantations:['Blue moon']});}
+      if(purchase.status===200) {assert.equal(saved.hint_cost,0);assert.deepEqual(JSON.parse(saved.rewards_payload),{keys:['blue'],incantations:['Blue moon']});}
       else {assert.equal(purchase.status,409);assert.equal(saved.hint_cost,0);assert.deepEqual(JSON.parse(saved.rewards_payload),question.rewards);}
       assert.equal((await player('/api/game',hint('item','written'))).status,409);
     }
@@ -162,15 +168,18 @@ test('a simultaneous hint and first manual submission records matching point and
 test('hint item prices survive content packs, backups and restoration; older snapshots default to point-only',async()=>{
   const {sqlite,db,config,challenges,client}=setup();let folder;try {
     const alice=client(),admin=client();await login(alice);await login(admin,'teacher');
+    sqlite.prepare("INSERT INTO solved(user,challenge,points) SELECT id,'opening-balance',25 FROM students WHERE username='alice'").run();
     await alice('/api/game',hint('combined'));await alice('/api/game',hint('combined','written'));
     await alice('/api/game',{id:'written',answer:'Pending reasoning',revision:0});
     const pack=await admin('/api/admin/packs?kind=content');assert.equal(pack.status,200);
     const content=parse(strFromU8(unzipSync(pack.bytes)['content.yaml']));
     assert.deepEqual(content.challenges[0].hints[0].rewardCost.keys,['red']);
     const snapshot=await createSnapshot({db,config,challenges});
+    assert.equal(snapshot.purchasedHints[0].paidUpfront,true);
     assert.deepEqual(snapshot.purchasedHints[0].rewardCost,{keys:['red'],incantations:['saffron stars align']});
-    const legacy=validateSnapshot({...snapshot,purchasedHints:snapshot.purchasedHints.map(row=>{const old={...row};delete old.rewardCost;return old;})});
+    const legacy=validateSnapshot({...snapshot,purchasedHints:snapshot.purchasedHints.map(row=>{const old={...row};delete old.rewardCost;delete old.paidUpfront;return old;})});
     assert.deepEqual(legacy.purchasedHints[0].rewardCost,empty);
+    assert.equal(legacy.purchasedHints[0].paidUpfront,false);
     folder=mkdtempSync(resolve(tmpdir(),'quest-hint-rewards-'));
     for(const directory of ['server','lib','themes'])cpSync(directory,resolve(folder,directory),{recursive:true});
     symlinkSync(resolve('node_modules'),resolve(folder,'node_modules'),'dir');
@@ -182,7 +191,7 @@ test('hint item prices survive content packs, backups and restoration; older sna
       const restoredApi=createApi({db:createSQLiteAdapter(restored),config,challenges});
       const auth=await restoredApi(new Request('https://quest.test/api/auth',{method:'POST',headers:{Origin:'https://quest.test','Content-Type':'application/json'},body:JSON.stringify({mode:'login',username:'alice',password:'student-password',hero:'web'})}));
       const answer=await restoredApi(new Request('https://quest.test/api/game',{method:'POST',headers:{Origin:'https://quest.test',Cookie:auth.headers.get('set-cookie').split(';')[0],'Content-Type':'application/json'},body:JSON.stringify({id:'quest',answer:'answer'})}));
-      const state=await answer.json();assert.equal(state.awardedPoints,90);assert.deepEqual(state.inventory,{keys:['blue'],incantations:['Blue moon']});
+      const state=await answer.json();assert.equal(state.awardedPoints,100);assert.equal(state.score,105);assert.deepEqual(state.inventory,{keys:['blue'],incantations:['Blue moon']});
     } finally {restored.close();}
   } finally {sqlite.close();if(folder)rmSync(folder,{recursive:true,force:true});}
 });

@@ -1,0 +1,1007 @@
+challenges:
+  - id: ja-volatility-01
+    map: ja-latverian-offices
+    location:
+      x: 12
+      y: 10
+    object: 01 · Unapproved Updater
+    region: JA · Memory Desk · Easy
+    text: >-
+      Doom's updater is a child of winter-sync in the captured memory. Use
+      Volatility 3 to find its PID.
+
+
+      On the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/ja-memory.elf`.
+      OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel
+      5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the
+      matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the
+      requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{715}
+    caseSensitive: true
+    points: 1
+    hints:
+      - id: volatility-1-first
+        label: First clue
+        text: Run linux.pslist.PsList and compare the PID and PPID columns for
+          winter-sync and doom-update.
+        cost: 0
+      - id: volatility-1-second
+        label: Stronger clue
+        text: Run linux.pslist.PsList and read the PID on the doom-update row under
+          winter-sync.
+        cost: 0
+    downloads: []
+    dependsOn:
+      - npe:ja-bill:briefing
+    rewards:
+      keys:
+        - red
+      incantations: []
+  - id: ja-volatility-02
+    map: ja-latverian-offices
+    location:
+      x: 20
+      y: 10
+    object: 02 · Updater's Remote End
+    region: JA · Memory Desk · Easy-medium
+    text: >-
+      Correlate the process list with socket data. Which remote IPv4 address
+      belongs to doom-update?
+
+
+      On the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/ja-memory.elf`.
+      OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel
+      5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the
+      matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the
+      requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{198.51.100.73}
+    caseSensitive: true
+    points: 2
+    hints:
+      - id: volatility-2-first
+        label: First clue
+        text: Match doom-update's PID between linux.pslist.PsList and
+          linux.sockstat.Sockstat; inspect Destination Addr.
+        cost: 0
+      - id: volatility-2-second
+        label: Stronger clue
+        text: The updater's PID is 715. In linux.sockstat.Sockstat, read its Destination
+          Addr rather than Source Addr.
+        cost: 1
+    downloads: []
+    dependsOn:
+      - ja-volatility-01
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-volatility-03
+    map: ja-latverian-offices
+    location:
+      x: 28
+      y: 14
+    object: 03 · Encoded Mistletoe Command
+    region: JA · Memory Desk · Medium
+    text: >-
+      Find giftledger's mistletoe-cmd child. Decode its -EncodedCommand as
+      Base64 UTF-16LE and submit the flag.
+
+
+      On the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/ja-memory.elf`.
+      OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel
+      5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the
+      matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the
+      requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{IRON_MISTLETOE}
+    caseSensitive: true
+    points: 3
+    hints:
+      - id: volatility-3-first
+        label: First clue
+        text: Use linux.pstree.PsTree to identify the child and linux.psaux.PsAux to
+          read its complete arguments.
+        cost: 0
+      - id: volatility-3-second
+        label: Stronger clue
+        text: The giftledger child is mistletoe-cmd. Decode its -EncodedCommand from
+          linux.psaux.PsAux using UTF-16LE.
+        cost: 1
+    downloads: []
+    dependsOn:
+      - ja-volatility-02
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-volatility-04
+    map: ja-latverian-offices
+    location:
+      x: 12
+      y: 18
+    object: 04 · Ribbon in Memory
+    region: JA · Memory Desk · Medium-hard
+    text: >-
+      Find ribbon's anonymous writable and executable memory region with
+      Volatility 3. Decode its hex preview as ASCII after the NOP bytes.
+
+
+      On the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/ja-memory.elf`.
+      OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel
+      5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the
+      matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the
+      requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{RIBBON_INJECT}
+    caseSensitive: true
+    points: 5
+    hints:
+      - id: volatility-4-first
+        label: First clue
+        text: Run linux.malware.malfind.Malfind and inspect ribbon's rwx mapping.
+        cost: 1
+      - id: volatility-4-second
+        label: Stronger clue
+        text: Use ribbon's rwx Anonymous Mapping in linux.malware.malfind.Malfind. Skip
+          the 90 90 prefix; hex 46 4c 41 47 begins FLAG.
+        cost: 2
+    downloads: []
+    dependsOn:
+      - ja-volatility-03
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-volatility-05
+    map: ja-latverian-offices
+    location:
+      x: 28
+      y: 18
+    object: 05 · Sealed Star File
+    region: JA · Memory Desk · Hard
+    text: >-
+      The archive-worker process holds many files open. Find the sealed
+      STAR-TRUCE file with Volatility 3, recover its cached contents, and submit
+      its SEAL value.
+
+
+      On the Kali VM, analyze `/home/kali/Desktop/Challenges/JA/ja-memory.elf`.
+      OS clue: Debian GNU/Linux 11 (Bullseye), x86-64; kernel
+      5.10.0-46-cloud-amd64. Use Volatility 3's `linux.*` plugins and the
+      matching symbols in `/home/kali/Desktop/Challenges/JA/symbols`. Submit the
+      requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{STAR_TRUCE_42}
+    caseSensitive: true
+    points: 7
+    hints:
+      - id: volatility-5-first
+        label: First clue
+        text: Run linux.lsof.Lsof to identify the full path, then
+          linux.pagecache.InodePages --find with --dump to recover the text.
+        cost: 2
+      - id: volatility-5-second
+        label: Stronger clue
+        text: In linux.lsof.Lsof, archive-worker has STAR-TRUCE-42.txt open. Recover it
+          with linux.pagecache.InodePages --find and --dump.
+        cost: 3
+    downloads: []
+    dependsOn:
+      - ja-volatility-04
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-wireshark-01
+    map: ja-orbital-labs
+    location:
+      x: 16
+      y: 10
+    object: 01 · Sleigh DNS Call
+    region: JA · Packet Watch · Easy
+    text: >-
+      Which queried DNS name is the Holiday Star relay, rather than a health
+      check or backup? Submit the hostname inside FLAG braces.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/wireshark-01.pcap`.  Submit the
+      requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{star-relay.doomstadt.test}
+    caseSensitive: true
+    points: 1
+    hints:
+      - id: wireshark-1-first
+        label: First clue
+        text: Filter on dns and inspect query names.
+        cost: 0
+      - id: wireshark-1-second
+        label: Stronger clue
+        text: The relay query is frame 2; inspect its dns.qry.name field.
+        cost: 0
+    downloads: []
+    dependsOn:
+      - ja-volatility-01
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-wireshark-02
+    map: ja-orbital-labs
+    location:
+      x: 8
+      y: 18
+    object: 02 · Dispatch Header
+    region: JA · Packet Watch · Easy-medium
+    text: >-
+      Inspect HTTP requests. Submit the exact X-Holiday-Route header value from
+      /dispatch.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/wireshark-02.pcap`.  Submit the
+      requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{SLEIGH_ROUTE_7}
+    caseSensitive: true
+    points: 2
+    hints:
+      - id: wireshark-2-first
+        label: First clue
+        text: Filter http and expand the request headers for /dispatch.
+        cost: 0
+      - id: wireshark-2-second
+        label: Stronger clue
+        text: The /dispatch request is the second HTTP packet. Its X-Holiday-Route field
+          contains the value to submit.
+        cost: 1
+    downloads: []
+    dependsOn:
+      - ja-wireshark-01
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-wireshark-03
+    map: ja-orbital-labs
+    location:
+      x: 16
+      y: 18
+    object: 03 · Vault SNI
+    region: JA · Packet Watch · Medium
+    text: >-
+      Many TLS ClientHello messages appear. Submit the production winter vault
+      SNI hostname inside FLAG braces; ignore staging and decoy names.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/wireshark-03.pcap`.  Submit the
+      requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{vault.winter.latveria.test}
+    caseSensitive: true
+    points: 3
+    hints:
+      - id: wireshark-3-first
+        label: First clue
+        text: Filter tls.handshake.extensions_server_name and compare SNI hostnames
+          across flows.
+        cost: 0
+      - id: wireshark-3-second
+        label: Stronger clue
+        text: Narrow to TLS traffic from 10.24.12.8 to 198.51.100.44:443; inspect the
+          production vault SNI, not staging names.
+        cost: 1
+    downloads: []
+    dependsOn:
+      - ja-wireshark-02
+    rewards:
+      keys:
+        - blue
+      incantations: []
+  - id: ja-wireshark-04
+    map: ja-orbital-labs
+    location:
+      x: 24
+      y: 18
+    object: 04 · Split Snowstar TXT
+    region: JA · Packet Watch · Medium-hard
+    text: >-
+      The current star key is split across TXT answers for
+      star-key.doomstadt.test and star-key-2.doomstadt.test. Join their part=1
+      and part=2 data fields; ignore retired answers.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/wireshark-04.pcap`.  Submit the
+      requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{DNS_SNOWSTAR}
+    caseSensitive: true
+    points: 5
+    hints:
+      - id: wireshark-4-first
+        label: First clue
+        text: Filter dns.txt, then narrow by the two current star-key query names.
+        cost: 1
+      - id: wireshark-4-second
+        label: Stronger clue
+        text: The live TXT answers belong to star-key.doomstadt.test and
+          star-key-2.doomstadt.test. Join only their data substrings in part
+          order.
+        cost: 2
+    downloads: []
+    dependsOn:
+      - ja-wireshark-03
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-wireshark-05
+    map: ja-orbital-labs
+    location:
+      x: 32
+      y: 18
+    object: 05 · Reassembled Restoration
+    region: JA · Packet Watch · Hard
+    text: >-
+      Find the POST /star/restore flow with X-Case: JA-W05 among other traffic.
+      Its HTTP request is split across packets. Follow that TCP stream and
+      submit its seal parameter.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/wireshark-05.pcap`.  Submit the
+      requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{PACKET_REASSEMBLED}
+    caseSensitive: true
+    points: 7
+    hints:
+      - id: wireshark-5-first
+        label: First clue
+        text: Filter tcp.port == 80, find the JA-W05 flow, then Follow TCP Stream to
+          reassemble its request.
+        cost: 2
+      - id: wireshark-5-second
+        label: Stronger clue
+        text: "Follow the TCP flow from 10.24.12.8:50301 to 198.51.100.44:80. Its
+          reassembled POST has X-Case: JA-W05 and a seal parameter."
+        cost: 3
+    downloads: []
+    dependsOn:
+      - ja-wireshark-04
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-autopsy-01
+    map: ja-royal-archives
+    location:
+      x: 8
+      y: 20
+    object: 01 · Parcel Desk Notice
+    region: JA · Royal Disk Archive · Easy
+    text: >-
+      Add the FAT12 image to Autopsy as a disk image. Read NOTICE.TXT and submit
+      its approved seal, not the draft.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/autopsy-01.img`.  Submit the requested
+      result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{PARCEL_LEDGER_OPEN}
+    caseSensitive: true
+    points: 1
+    hints:
+      - id: autopsy-1-first
+        label: First clue
+        text: Browse root files in the file tree.
+        cost: 0
+      - id: autopsy-1-second
+        label: Stronger clue
+        text: Open NOTICE.TXT in the FAT12 root and use its approved seal; DRAFT.TXT
+          contains an old value.
+        cost: 0
+    downloads: []
+    dependsOn:
+      - ja-wireshark-03
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-autopsy-02
+    map: ja-royal-archives
+    location:
+      x: 16
+      y: 20
+    object: 02 · Approved Aurora Row
+    region: JA · Royal Disk Archive · Easy-medium
+    text: >-
+      In ROUTES.CSV, locate the row whose route is AURORA and status is
+      APPROVED. Submit its seal.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/autopsy-02.img`.  Submit the requested
+      result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{AURORA_MANIFEST}
+    caseSensitive: true
+    points: 2
+    hints:
+      - id: autopsy-2-first
+        label: First clue
+        text: Autopsy's text view can display the CSV; compare both route and status.
+        cost: 0
+      - id: autopsy-2-second
+        label: Stronger clue
+        text: In ROUTES.CSV, compare both route and status. The AURORA/APPROVED row is
+          the only one to submit.
+        cost: 1
+    downloads: []
+    dependsOn:
+      - ja-autopsy-01
+    rewards:
+      keys:
+        - green
+      incantations: []
+  - id: ja-autopsy-03
+    map: ja-royal-archives
+    location:
+      x: 20
+      y: 20
+    object: 03 · Hidden Vault Note
+    region: JA · Royal Disk Archive · Medium
+    text: >-
+      Find the file marked hidden and system in the FAT12 root. Read its Winter
+      Star access seal.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/autopsy-03.img`.  Submit the requested
+      result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{HIDDEN_GIFT_VAULT}
+    caseSensitive: true
+    points: 3
+    hints:
+      - id: autopsy-3-first
+        label: First clue
+        text: Inspect file metadata/attributes, then open VAULT.TXT.
+        cost: 0
+      - id: autopsy-3-second
+        label: Stronger clue
+        text: VAULT.TXT carries both Hidden and System FAT attributes; read its text
+          content after locating it.
+        cost: 1
+    downloads: []
+    dependsOn:
+      - ja-autopsy-02
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-autopsy-04
+    map: ja-royal-archives
+    location:
+      x: 24
+      y: 20
+    object: 04 · Deleted Sleigh Route
+    region: JA · Royal Disk Archive · Medium-hard
+    text: >-
+      Recover the deleted root entry named ?OUTE.TXT. Read its route seal; the
+      OLD file is a decoy.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/autopsy-04.img`.  Submit the requested
+      result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{DELETED_SLEIGH_ROUTE}
+    caseSensitive: true
+    points: 5
+    hints:
+      - id: autopsy-4-first
+        label: First clue
+        text: Enable deleted-file view. The first character of a FAT deleted entry is
+          replaced with 0xE5.
+        cost: 1
+      - id: autopsy-4-second
+        label: Stronger clue
+        text: Look for the deleted name shown as ?OUTE.TXT. Its data cluster still
+          contains text even though its FAT entry is free.
+        cost: 2
+    downloads: []
+    dependsOn:
+      - ja-autopsy-03
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-autopsy-05
+    map: ja-royal-archives
+    location:
+      x: 32
+      y: 20
+    object: 05 · Approved Star Timeline
+    region: JA · Royal Disk Archive · Hard
+    text: >-
+      Use TIMELINE.CSV to identify the approved star-restoration file, then read
+      that file's seal.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/autopsy-05.img`.  Submit the requested
+      result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{HOLIDAY_STAR_RESTORED}
+    caseSensitive: true
+    points: 7
+    hints:
+      - id: autopsy-5-first
+        label: First clue
+        text: Follow the approved row's filename, not the newest or draft file.
+        cost: 2
+      - id: autopsy-5-second
+        label: Stronger clue
+        text: The star-restoration,approved line points to SEAL.TXT. Ignore DRAFT.TXT
+          and OLD.TXT.
+        cost: 3
+    downloads: []
+    dependsOn:
+      - ja-autopsy-04
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-encoding-01
+    map: ja-service-tunnels
+    location:
+      x: 12
+      y: 18
+    object: 01 · Silver Hex Wrapping
+    region: JA · Cipher Ward · Easy
+    text: >-
+      Decode the hex ASCII bytes in Doctor Doom's silver wrapping note.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/encoding-01.txt`.  Submit the requested
+      result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{IRON_HOLLY}
+    caseSensitive: true
+    points: 1
+    hints:
+      - id: encoding-1-first
+        label: First clue
+        text: Each pair of hex digits is one ASCII byte.
+        cost: 0
+      - id: encoding-1-second
+        label: Stronger clue
+        text: Treat 46 as F and 4c as L, then continue byte by byte through the hex
+          line.
+        cost: 0
+    downloads: []
+    dependsOn:
+      - ja-autopsy-02
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-encoding-02
+    map: ja-service-tunnels
+    location:
+      x: 16
+      y: 18
+    object: 02 · Rocket's Rotating Ornament
+    region: JA · Cipher Ward · Easy-medium
+    text: >-
+      Decode Rocket's Base64 ornament, then apply ROT13 to the decoded text.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/encoding-02.txt`.  Submit the requested
+      result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{RIBBON_RIBBON}
+    caseSensitive: true
+    points: 2
+    hints:
+      - id: encoding-2-first
+        label: First clue
+        text: The intermediate result begins SYNT{...}.
+        cost: 0
+      - id: encoding-2-second
+        label: Stronger clue
+        text: After Base64 decoding, the text starts SYNT{. ROT13 changes SYNT to FLAG.
+        cost: 1
+    downloads: []
+    dependsOn:
+      - ja-encoding-01
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-encoding-03
+    map: ja-service-tunnels
+    location:
+      x: 20
+      y: 18
+    object: 03 · Percent-Wrapped Dispatch
+    region: JA · Cipher Ward · Medium
+    text: >-
+      Percent-decode the route field, then Base64-decode the resulting payload.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/encoding-03.txt`.  Submit the requested
+      result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{MISTLETOE_RELAY}
+    caseSensitive: true
+    points: 3
+    hints:
+      - id: encoding-3-first
+        label: First clue
+        text: URL decoding must happen before Base64.
+        cost: 0
+      - id: encoding-3-second
+        label: Stronger clue
+        text: The route field begins with percent-encoded Base64 characters. Decode
+          every %XX byte before Base64.
+        cost: 1
+    downloads: []
+    dependsOn:
+      - ja-encoding-02
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-encoding-04
+    map: ja-service-tunnels
+    location:
+      x: 24
+      y: 18
+    object: 04 · Strange's XOR Ward
+    region: JA · Cipher Ward · Medium-hard
+    text: >-
+      In the ward ledger, select ward=live. XOR its hex bytes with the one-byte
+      key 0x2a and read the result as ASCII.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/encoding-04.txt`.  Submit the requested
+      result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{XOR_WINTER_WARD}
+    caseSensitive: true
+    points: 5
+    hints:
+      - id: encoding-4-first
+        label: First clue
+        text: Find ward=live before converting its hex to bytes and applying XOR.
+        cost: 1
+      - id: encoding-4-second
+        label: Stronger clue
+        text: For each byte b, compute b ^ 0x2a. The first decoded bytes spell FLAG.
+        cost: 2
+    downloads: []
+    dependsOn:
+      - ja-encoding-03
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-encoding-05
+    map: ja-service-tunnels
+    location:
+      x: 28
+      y: 18
+    object: 05 · Three-Layer Star Seal
+    region: JA · Cipher Ward · Hard
+    text: >-
+      In the seal ledger, use seal=final. Reverse its payload, Base64-decode it,
+      then apply ROT13. The Snowflake Cache must be opened first.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/encoding-05.txt`.  Submit the requested
+      result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{THREE_LAYER_STAR}
+    caseSensitive: true
+    points: 7
+    hints:
+      - id: encoding-5-first
+        label: First clue
+        text: Talk to Doctor Strange for the cache tile; Search it and wave, then select
+          seal=final and apply all three transforms.
+        cost: 2
+      - id: encoding-5-second
+        label: Stronger clue
+        text: The reversed line becomes valid Base64. Its decoded text starts SYNT{, so
+          ROT13 is the final step.
+        cost: 3
+    downloads: []
+    dependsOn:
+      - ja-encoding-04
+      - npe:ja-snowflake-cache:opened
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-transcript-01
+    map: ja-orbital-station
+    location:
+      x: 8
+      y: 10
+    object: 01 · Approved Exit IP
+    region: JA · Agent Transcript · Easy
+    text: >-
+      The 12,000-line agent transcript contains many candidate IPs. Find the
+      approved route.commit event for case JA-T01 and submit its exit_ip inside
+      FLAG braces.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/winter-agent-transcript.jsonl`.  Submit
+      the requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{203.0.113.77}
+    caseSensitive: true
+    points: 1
+    hints:
+      - id: transcript-1-first
+        label: First clue
+        text: Search for JA-T01 and require event=route.commit and approved=true.
+        cost: 0
+      - id: transcript-1-second
+        label: Stronger clue
+        text: The approved JA-T01 route.commit is sequence 187. Read exit_ip, not
+          peer_ip from heartbeat records.
+        cost: 0
+    downloads: []
+    dependsOn:
+      - npe:ja-rocket:briefing
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-transcript-02
+    map: ja-orbital-station
+    location:
+      x: 20
+      y: 10
+    object: 02 · Rocket's Red Ornament
+    region: JA · Agent Transcript · Easy-medium
+    text: >-
+      Find ornament.decode for case JA-T02 with ornament_id ornament-7.
+      Base64-decode its payload and submit the result.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/winter-agent-transcript.jsonl`.  Submit
+      the requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{ROCKETS_RED_ORNAMENT}
+    caseSensitive: true
+    points: 2
+    hints:
+      - id: transcript-2-first
+        label: First clue
+        text: A JSONL-aware filter or text search for ornament-7 avoids the heartbeat
+          decoys.
+        cost: 0
+      - id: transcript-2-second
+        label: Stronger clue
+        text: The ornament-7 record is sequence 473. Decode its payload field with
+          Base64.
+        cost: 1
+    downloads: []
+    dependsOn:
+      - ja-transcript-01
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-transcript-03
+    map: ja-orbital-station
+    location:
+      x: 16
+      y: 14
+    object: 03 · Frost Ledger
+    region: JA · Agent Transcript · Medium
+    text: >-
+      Find ledger.decode for case JA-T03 and ledger_id frost-ledger-38. Decode
+      its hex-ascii payload.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/winter-agent-transcript.jsonl`.  Submit
+      the requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{FROST_LEDGER_38}
+    caseSensitive: true
+    points: 3
+    hints:
+      - id: transcript-3-first
+        label: First clue
+        text: Read the encoding field; it is hex ASCII.
+        cost: 0
+      - id: transcript-3-second
+        label: Stronger clue
+        text: The frost-ledger-38 record is sequence 801. Decode its payload two hex
+          digits at a time.
+        cost: 1
+    downloads: []
+    dependsOn:
+      - ja-transcript-02
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-transcript-04
+    map: ja-orbital-station
+    location:
+      x: 24
+      y: 14
+    object: 04 · Committed North Gate
+    region: JA · Agent Transcript · Medium-hard
+    text: >-
+      After opening Rocket's invisible Frost Cache on the station, locate
+      plan.bind for ticket STAR-24 with status committed. Submit route_id inside
+      FLAG braces, replacing hyphens with underscores.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/winter-agent-transcript.jsonl`.  Submit
+      the requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{NORTH_GATE_12}
+    caseSensitive: true
+    points: 5
+    hints:
+      - id: transcript-4-first
+        label: First clue
+        text: Rocket gives the exact Search tile. Wave to the discovered cache, then
+          filter ticket STAR-24.
+        cost: 1
+      - id: transcript-4-second
+        label: Stronger clue
+        text: The committed STAR-24 plan.bind is sequence 1136. Its route_id has hyphens
+          that must become underscores.
+        cost: 2
+    downloads: []
+    dependsOn:
+      - ja-transcript-03
+      - npe:ja-frost-cache:opened
+    rewards:
+      keys: []
+      incantations: []
+  - id: ja-transcript-05
+    map: ja-orbital-station
+    location:
+      x: 32
+      y: 18
+    object: 05 · Final Truce Chain
+    region: JA · Agent Transcript · Hard
+    text: >-
+      Correlate seal.part records with chain truce-final and its approved
+      seal.approve. Base64-decode the parts, join them by ordinal, and submit
+      the restored flag.
+
+
+      On the Kali VM, analyze
+      `/home/kali/Desktop/Challenges/JA/winter-agent-transcript.jsonl`.  Submit
+      the requested result in `FLAG{...}` format.
+    grading: automatic
+    visibility: visible
+    icon: star
+    iconSize: 1
+    flags:
+      - FLAG{DOOMSTAR_RESTORED}
+    caseSensitive: true
+    points: 7
+    hints:
+      - id: transcript-5-first
+        label: First clue
+        text: There are two approved parts. Sort by ordinal before joining.
+        cost: 2
+      - id: transcript-5-second
+        label: Stronger clue
+        text: The approved chain is truce-final. Decode seal.part at sequences 1488 and
+          1490, then join ordinal 1 before 2.
+        cost: 3
+    downloads: []
+    dependsOn:
+      - ja-transcript-04
+      - ja-volatility-05
+      - ja-wireshark-05
+      - ja-autopsy-05
+      - ja-encoding-05
+    rewards:
+      keys:
+        - gold
+      incantations: []
