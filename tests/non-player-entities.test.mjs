@@ -426,6 +426,36 @@ test('map entity saves preserve map geometry, transport and challenges, enforce 
   } finally {sqlite.close();}
 });
 
+test('map edits accept 200 non-player entities per world and reject a 201st', async () => {
+  const { sqlite, theme, challenges, client } = setup();
+  try {
+    const admin = client();
+    await login(admin, 'teacher');
+    const world = createWorld(theme.world);
+    const placed = [...theme.world.entities];
+    const candidates = Array.from({ length: 40 * 28 }, (_, index) => ({ x: index % 40, y: Math.floor(index / 40) }));
+    const available = candidates.filter(({ x, y }) =>
+      world.terrainBlocked('town', x, y) && entityLocationAvailable(world, challenges, placed, 'town', x, y));
+    const additions = available.slice(0, 201 - placed.length).map((location, index) => ({
+      id: `extra-${index}`, name: `Traveler ${index}`, characterId: entity.characterId,
+      map: 'town', location, startNode: 'hello', nodes: [{ id: 'hello', text: 'Greetings.' }],
+    }));
+    const requested = [...placed, ...additions];
+    assert.equal(requested.length, 201);
+    const saved = await admin('/api/admin/maps', entityUpdate(1, requested.slice(0, 200)));
+    assert.equal(saved.status, 200, JSON.stringify(saved.data));
+
+    const rejected = await admin('/api/admin/maps', entityUpdate(2, requested));
+    assert.equal(rejected.status, 400);
+    assert.match(rejected.data.error, /at most 200 element/);
+    const current = (await admin('/api/admin/challenges')).data;
+    assert.equal(current.themeRevision, 2);
+    assert.deepEqual(current.theme.world.entities.map(({ id }) => id), requested.slice(0, 200).map(({ id }) => id));
+  } finally {
+    sqlite.close();
+  }
+});
+
 test('theme packs and full backups retain invisible entities and branching dialogue through restoration',async()=>{
   const {sqlite,client,theme}=setup(3,{invisible:true});let folder;try {
     const admin=client();await login(admin,'teacher');

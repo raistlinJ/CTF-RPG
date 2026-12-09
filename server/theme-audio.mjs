@@ -1,4 +1,4 @@
-import { THEME_PACK_LIMIT, THEME_UPLOAD_LIMIT } from "../lib/pack-limits.mjs";
+import { MAX_MIDI_TRACKS, THEME_PACK_LIMIT, THEME_UPLOAD_LIMIT } from "../lib/pack-limits.mjs";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import midiPackage from '@tonejs/midi';
 const {Midi} = midiPackage;
@@ -20,7 +20,9 @@ export async function handleThemeAudio(req, {db, user, platformAdmin, theme, the
     const revision=Number(form.get('revision'));
     if (!form.has('revision') || !Number.isInteger(revision) || revision!==themeRevision) return reply({error:'The theme changed. Reload audio before saving.'},409);
     const playlist=JSON.parse(String(form.get('playlist')));
-    if (!Array.isArray(playlist) || playlist.length>20 || playlist.some(t=>!t || typeof t.name!=='string' || !current.some(c=>c.midi===t.midi))) throw Error('Keep only tracks from the current theme.');
+    if (!Array.isArray(playlist) || playlist.some(t=>!t || typeof t.name!=='string' || !current.some(c=>c.midi===t.midi))) throw Error('Keep only tracks from the current theme.');
+    const playlistLimitError = `A playlist can contain at most ${MAX_MIDI_TRACKS} tracks. Remove tracks before saving.`;
+    if (playlist.length > MAX_MIDI_TRACKS) throw Error(playlistLimitError);
     const uploads=form.getAll('files');
     if (uploads.length>20) throw Error('Upload at most 20 MIDI files at a time.');
     const staged=[];
@@ -52,7 +54,7 @@ export async function handleThemeAudio(req, {db, user, platformAdmin, theme, the
       const hash=await digest(bytes);
       const key=hash+'.mid', path='/api/assets/'+key;
       if(retainedHashes.has(hash)) {skipped.push(file.name);continue;}
-      if(playlist.length>=20) throw Error('A playlist can contain at most 20 tracks. Remove a track before adding more.');
+      if(playlist.length>=MAX_MIDI_TRACKS) throw Error(playlistLimitError);
       retainedHashes.add(hash);
       playlist.push({name:file.name.slice(0,120),midi:path});staged.push({key,path,bytes});
     }

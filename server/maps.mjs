@@ -6,7 +6,7 @@ import { createWorld, themePortals } from "../lib/world-data.mjs";
 import { parseTheme, themeAssetPaths, transportsSchema } from "../lib/theme-schema.mjs";
 import { commitCatalogs, themeContentValid, assertAsset, assetTypes } from "./packs.mjs";
 import { assetSize } from "./asset-size.mjs";
-import { IMAGE_FILE_LIMIT, MAP_UPLOAD_REQUEST_LIMIT, MAX_CHALLENGES, THEME_PACK_LIMIT } from "../lib/pack-limits.mjs";
+import { IMAGE_FILE_LIMIT, MAP_UPLOAD_REQUEST_LIMIT, MAX_CHALLENGES, MAX_THEME_PORTAL_OVERRIDES, THEME_PACK_LIMIT } from "../lib/pack-limits.mjs";
 import { validateProgressionDependencies } from "../lib/challenge-dependencies.mjs";
 
 export async function updateMap(req, state) {
@@ -115,7 +115,7 @@ export async function updateMap(req, state) {
             })
             .strict(),
         )
-        .max(58)
+        .max(MAX_THEME_PORTAL_OVERRIDES)
         .parse(JSON.parse(String(form.get("portalOverrides"))));
       const defaults = themePortals({
         ...state.theme.world,
@@ -164,7 +164,14 @@ export async function updateMap(req, state) {
       next.world.maps[index].originalBackground = state.theme.world.maps[index].background;
     next.world.maps[index].background = imagePath;
   }
-  parseTheme(next); // Validate spawn and portals before storing anything.
+  const validated = parseTheme(next);
+  const editedMap = validated.world.maps[index];
+  // A fully open grid has the same terrain as implicit ground if no obstacles apply.
+  if (!isolated && !restoring && !editedMap.obstacles.length &&
+      (editedMap.id !== validated.world.startMap || !validated.world.buildings.length) &&
+      editedMap.ground?.length === 40 * 28 &&
+      new Set(editedMap.ground.map(([x, y]) => y * 40 + x)).size === 40 * 28)
+    next.world.maps[index].ground = null;
   const moves = z
     .array(
       z

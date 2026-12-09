@@ -16,6 +16,7 @@ import {themePresets} from '../lib/theme-presets.mjs';
 import {SOUND_EVENTS} from '../lib/sound-events.mjs';
 import {soundVolume} from '../lib/sound-volume.mjs';
 import {musicTracks,shuffledTracks} from '../lib/midi-playlist.mjs';
+import {MAX_SOUND_CLIPS} from '../lib/pack-limits.mjs';
 import {createSnapshot,validateSnapshot} from '../server/backup.mjs';
 import {activeTheme} from '../server/packs.mjs';
 function midi(pitch=60){const m=new Midi();m.addTrack().addNote({midi:pitch,time:0,duration:.3,velocity:.8});return m.toArray();}
@@ -189,7 +190,7 @@ test('adding default celebration sounds respects a full sound library',async()=>
       previous.sounds.clips=previous.sounds.clips.filter(clip=>clip.src!==previous.sounds.events[id]);
       delete previous.sounds.events[id];
     }
-    while(previous.sounds.clips.length<40)previous.sounds.clips.push({name:'Custom cue',src:`/custom/${previous.sounds.clips.length}.wav`,source:'upload'});
+    while(previous.sounds.clips.length<MAX_SOUND_CLIPS)previous.sounds.clips.push({name:'Custom cue',src:`/custom/${previous.sounds.clips.length}.wav`,source:'upload'});
     s.sqlite.prepare("INSERT INTO theme_catalog(id,payload,revision) VALUES('active',?,1)").run(JSON.stringify(previous));
     assert.deepEqual((await activeTheme(s.db,s.config)).theme.sounds,previous.sounds);
   }finally{s.sqlite.close();}
@@ -243,6 +244,36 @@ test('sound library uploads, map and event assignments, exports, and removal',as
     const restored=(await admin('/api/admin/packs')).data.theme.sounds;
     assert.equal(restored.clips[0].source,'theme');
     assert.equal(restored.maps[mapId],restored.clips[0].src);
+  } finally {s.sqlite.close();}
+});
+
+test('sound uploads fill the expanded library in batches of ten',async()=>{
+  const s=setup();
+  try {
+    const admin=s.client();
+    await admin('/api/auth',{username:'teacher',password:'teacher-password',mode:'login'});
+    let current=(await admin('/api/admin/theme-sounds')).data;
+    const upload=(start,count)=>{
+      const batch=new FormData();
+      batch.set('revision',String(current.revision));
+      for(let i=start;i<start+count;i++){
+        const bytes=wav();
+        bytes[44]=i;
+        batch.append('files',new File([bytes],`Cue ${i}.wav`));
+      }
+      return admin('/api/admin/theme-sounds',batch);
+    };
+    assert.equal((await upload(0,11)).status,400);
+    for(let start=0;start<MAX_SOUND_CLIPS;start+=10){
+      const saved=await upload(start,Math.min(10,MAX_SOUND_CLIPS-start));
+      assert.equal(saved.status,200,JSON.stringify(saved.data));
+      current=saved.data;
+    }
+    assert.equal(current.sounds.clips.length,80);
+    const rejected=await upload(MAX_SOUND_CLIPS,1);
+    assert.equal(rejected.status,400);
+    assert.match(rejected.data.error,/80 sound clips/);
+    assert.equal((await admin('/api/admin/theme-sounds')).data.revision,current.revision);
   } finally {s.sqlite.close();}
 });
 test('admin audio uploads multiple MIDI files, preserves world/content, denies students, protects revisions and exports all tracks',async()=>{const s=setup();try{const admin=s.client(),student=s.client();await admin('/api/auth',{username:'teacher',password:'teacher-password',mode:'login'});await student('/api/auth',{username:'alice',password:'student-password',hero:'web',mode:'register'});assert.equal((await student('/api/admin/theme-audio')).status,403);const initial=(await admin('/api/admin/theme-audio')).data;assert.equal(initial.audio.playlist.length,0);const uploaded=await admin('/api/admin/theme-audio',form(initial,[['One.mid',midi()],['Two.midi',midi(65)]]));assert.equal(uploaded.status,200,JSON.stringify(uploaded.data));const state=uploaded.data;assert.equal(state.audio.playlist.length,2);assert.equal((await admin('/api/admin/theme-audio',form(initial))).status,409);const pack=(await admin('/api/admin/packs')).data;assert.deepEqual(pack.theme.world,defaultTheme(s.config).world);assert.equal(pack.contentRevision,0);assert.equal((await admin('/api/config')).data.audio.playlist.length,2);for(const t of state.audio.playlist)assert.equal((await student(t.midi)).status,200);const response=await admin('/api/admin/packs?kind=theme');assert.equal(response.status,200);const zipped=unzipSync(new Uint8Array(await response.r.arrayBuffer()));for(const t of state.audio.playlist)assert.ok(zipped['assets'+t.midi]);const snapshot=await createSnapshot({db:s.db,config:s.config,challenges:s.challenges});assert.equal(validateSnapshot(snapshot).theme.audio.playlist.length,2);const mapped=mapThemeAssets(pack.theme,p=>p.startsWith('/api/assets/')?'/new/'+p.split('/').pop():p);assert.ok(mapped.audio.playlist.every(t=>t.midi.startsWith('/new/')));assert.equal(themeAssetPaths(parseTheme(mapped)).filter(p=>p.startsWith('/new/')).length,2);const removed=await admin('/api/admin/theme-audio',form(state,[],[state.audio.playlist[1]]));assert.equal(removed.data.audio.playlist.length,1);assert.equal((await admin('/api/admin/theme-audio',form(removed.data,[],[]))).data.audio.playlist.length,0);}finally{s.sqlite.close();}});
@@ -370,17 +401,24 @@ test('a duplicate in a batch does not count toward the saved playlist limit', as
     const admin = s.client();
     await admin('/api/auth', {username:'teacher', password:'teacher-password', mode:'login'});
     const initial = (await admin('/api/admin/theme-audio')).data;
-    const first = await admin('/api/admin/theme-audio', form(initial, Array.from({length:19}, (_, i) => [`Track ${i}.mid`, midi(40 + i)])));
+    const tracks = Array.from({length:39}, (_, i) => [`Track ${i}.mid`, midi(40 + i)]);
+    const tooManyFiles = await admin('/api/admin/theme-audio', form(initial, tracks.slice(0, 21)));
+    assert.equal(tooManyFiles.status, 400);
+    assert.match(tooManyFiles.data.error, /at most 20 MIDI files/);
+    const first = await admin('/api/admin/theme-audio', form(initial, tracks.slice(0, 20)));
     assert.equal(first.status, 200, JSON.stringify(first.data));
-    const full = await admin('/api/admin/theme-audio', form(first.data, [['Repeat.mid', midi(40)], ['Last.mid', midi(80)]]));
+    const second = await admin('/api/admin/theme-audio', form(first.data, tracks.slice(20)));
+    assert.equal(second.status, 200, JSON.stringify(second.data));
+    const full = await admin('/api/admin/theme-audio', form(second.data, [['Repeat.mid', midi(40)], ['Last.mid', midi(80)]]));
     assert.equal(full.status, 200, JSON.stringify(full.data));
-    assert.equal(full.data.audio.playlist.length, 20);
+    assert.equal(full.data.audio.playlist.length, 40);
     assert.equal(full.data.uploaded, 1);
     assert.deepEqual(full.data.skipped, ['Repeat.mid']);
     const rejected = await admin('/api/admin/theme-audio', form(full.data, [['Over limit.mid', midi(81)]]));
     assert.equal(rejected.status, 400);
+    assert.match(rejected.data.error, /at most 40 tracks/);
     assert.equal((await admin('/api/admin/theme-audio')).data.revision, full.data.revision);
-    assert.equal(s.files.size, 20);
+    assert.equal(s.files.size, 40);
   } finally { s.sqlite.close(); }
 });
 

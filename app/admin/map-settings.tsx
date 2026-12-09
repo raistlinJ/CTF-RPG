@@ -16,13 +16,14 @@ import {
 import EntityEditor from "./entity-editor";
 import EntityEmojiEditor from "./entity-emoji-editor";
 import { EntityMarker } from "../entity-dialogue";
-import { entitiesSchema, entityLocationAvailable, findEntityLocation, entitySize, entityOccupiesTile } from "@/lib/non-player-entities.mjs";
+import { entitiesSchema, entityLocationAvailable, findEntityLocation, entitySize, entityOccupiesTile, MAX_ENTITIES } from "@/lib/non-player-entities.mjs";
 import type { EntityCharacter, NonPlayerEntity } from "@/lib/non-player-entities";
 import { challengeLocationAvailable } from "@/lib/challenge-placement.mjs";
 import { clientUuid } from "@/lib/client-uuid.mjs";
 import { paintStroke } from "@/lib/paint-stroke.mjs";
 import { createWorld, activeWorld } from "@/lib/world-data.mjs";
 import { KEY_COLORS } from "@/lib/inventory-data.mjs";
+import { MAX_THEME_TRANSPORTS } from "@/lib/pack-limits.mjs";
 type TransportLock = { type: "key"; color: string } | { type: "incantation"; phrase: string };
 type MapData = (typeof activeWorld.maps)[number] & {
   ground?: [number, number][] | null;
@@ -818,7 +819,7 @@ export default function MapSettings({
         {panel === "entities" && <div className="map-settings-section">
           <p className="map-tool-help" id="entity-tool-help">Add a character, choose its tile allocation, then click a free map area to place it. Drag a character to move it; Escape cancels. Non-walkable tiles are allowed. Players use Search nearby within one tile of any edge to speak. Save entities to publish your characters and dialogue.</p>
           <a className="text-button" href="/admin/theme/appearances?tab=entities">Manage character appearances</a>
-          <button type="button" className="secondary-button" disabled={busy || entities.length >= 100 || !characters.length} onClick={addEntity}>Add character</button>
+          <button type="button" className="secondary-button" disabled={busy || entities.length >= MAX_ENTITIES || !characters.length} onClick={addEntity}>Add character</button>
           <div className="entity-list" aria-label="Characters on this map">{entities.filter(e => e.map === mapId).map(e => <div key={e.id}>
             <button type="button" aria-pressed={selectedEntity === e.id} disabled={busy} onClick={() => { setMapAction(null); setSelectedEntity(e.id); setCursor({ ...e.location }); }}>{e.name || "Unnamed character"} · {e.location.x}, {e.location.y} · {entitySize(e)} × {entitySize(e)}</button>
             <button type="button" className="text-button" aria-label={`Remove character ${e.name}`} disabled={busy} onClick={() => { setEntities(all => all.filter(v => v.id !== e.id)); if (selectedEntity === e.id) setSelectedEntity(""); }}>Remove</button>
@@ -881,7 +882,7 @@ export default function MapSettings({
               <button
                 type="button"
                 className="secondary-button"
-                disabled={busy}
+                disabled={busy || transports.length >= MAX_THEME_TRANSPORTS}
                 onClick={() => {
                   cancelGesture();
                   setSelectedTransport("");

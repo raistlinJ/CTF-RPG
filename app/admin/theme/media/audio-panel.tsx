@@ -1,5 +1,5 @@
 "use client";
-import { THEME_UPLOAD_LIMIT } from "@/lib/pack-limits.mjs";
+import { MAX_MIDI_TRACKS, THEME_UPLOAD_LIMIT } from "@/lib/pack-limits.mjs";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import { useEffect, useRef, useState } from "react";
 import { MidiPlayer, type MusicConfig } from "@/lib/midi-player";
@@ -116,8 +116,8 @@ export default function AudioPanel({onDirtyChange,onSaved,knownRevision=null,act
           <form className="theme-media-page theme-audio-form" onSubmit={save}>
             <section className="admin-editor theme-media-section"><h2>Music library</h2>
             <fieldset disabled={busy}>
-              <p>Up to 20 tracks, 5 MB per file. Duplicate MIDI files are skipped.</p>
-              {settings.audio.playlist.length>20 && <p role="alert">This library was saved with expanded limits. Remove tracks until 20 remain before saving. Existing tracks have been kept.</p>}
+              <p>Up to {MAX_MIDI_TRACKS} tracks per playlist, 5 MB per file. Duplicate MIDI files are skipped.</p>
+              {settings.audio.playlist.length>MAX_MIDI_TRACKS && <p role="alert">Remove tracks until {MAX_MIDI_TRACKS} remain before saving.</p>}
               <ul className="audio-track-list">
                 {settings.audio.playlist.map((track, i) => (
                   <li key={track.midi}>
@@ -138,12 +138,11 @@ export default function AudioPanel({onDirtyChange,onSaved,knownRevision=null,act
                 Add MIDI files
                 <input type="file" accept=".mid,.midi,audio/midi" multiple key={settings.revision} onChange={queueFiles} aria-describedby="audio-upload-help" />
               </label>
-              <p id="audio-upload-help">Select one or more files, then save to add them to the playlist.</p>
+              <p id="audio-upload-help">Select up to 20 files, then save to add them to the playlist.</p>
               {files.length > 0 && (
                 <section aria-label="MIDI files ready to upload">
                   <p>{files.length} {files.length === 1 ? "file" : "files"} ready to upload</p>
-                  {settings.audio.playlist.length>20 && <p role="alert">This library was saved with expanded limits. Remove tracks until 20 remain before saving. Existing tracks have been kept.</p>}
-              <ul className="audio-track-list">
+                  <ul className="audio-track-list">
                     {files.map((file, i) => (
                       <li key={`${file.name}-${i}`}>
                         <span>{file.name} · ready to upload</span>

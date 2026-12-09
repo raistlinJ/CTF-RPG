@@ -60,6 +60,14 @@ const guide = (id, name, characterId, map, location, subject, clue, question = "
     { id: "briefing", text: clue, choices: [] },
   ],
 });
+const challengeUnlock = (x, y, prerequisite) =>
+  `You unlocked a new challenge at (${x}, ${y}) on this map. The marker appears after you solve ${prerequisite}.`;
+const frostCacheReply = challengeUnlock(24, 14, "Frost Ledger");
+const snowflakeCacheReply = challengeUnlock(28, 18, "Strange's XOR Ward");
+const parcelTagReply = challengeUnlock(24, 15, "Deleted Ion Dispatch");
+const frostRuneReply = challengeUnlock(24, 12, "Runestone Ward");
+const starSigilReply = challengeUnlock(24, 12, "Warmth Override");
+
 ja.entities = [
   guide("ja-rocket", "Rocket Raccoon, Winter Evidence Lead", "rocket-raccoon", "ja-orbital-station", { x: 19, y: 23 },
     "Doom has taken the Holiday Star. Your Kali VM desktop has shortcuts for the tools we'll need. Use Volatility 3 for memory captures, Wireshark for network traffic, and Autopsy 4 for disk images.",
@@ -82,18 +90,18 @@ ja.entities = [
     location: { x: 8, y: 20 }, size: 1, invisible: true, dependsOn: ["npe:ja-rocket:briefing"], startNode: "found",
     nodes: [
       { id: "found", text: "A frostbound tag appears under your boots. It asks for a friendly wave.", choices: [] },
-      { id: "opened", text: "The tag opens the deeper agent-transcript investigation.", choices: [] },
+      { id: "opened", text: frostCacheReply, choices: [] },
     ],
-    emojiInteractions: [{ emoji: "👋", response: "The frost cache opens. Return to the transcript desk.", effect: "sparkles", once: true, outputNodeId: "opened" }],
+    emojiInteractions: [{ emoji: "👋", response: frostCacheReply, effect: "sparkles", once: true, outputNodeId: "opened" }],
   },
   {
     id: "ja-snowflake-cache", name: "Invisible Snowflake Cache", characterId: "snowglobe-keeper", map: "ja-service-tunnels",
     location: { x: 32, y: 18 }, size: 1, invisible: true, dependsOn: ["npe:ja-strange:briefing"], startNode: "found",
     nodes: [
       { id: "found", text: "A silver snowflake glints beneath the floor frost. Wave to reveal its seal.", choices: [] },
-      { id: "opened", text: "The snowflake releases the final cipher clue.", choices: [] },
+      { id: "opened", text: snowflakeCacheReply, choices: [] },
     ],
-    emojiInteractions: [{ emoji: "👋", response: "The snowflake cache opens the final ward.", effect: "sparkles", once: true, outputNodeId: "opened" }],
+    emojiInteractions: [{ emoji: "👋", response: snowflakeCacheReply, effect: "sparkles", once: true, outputNodeId: "opened" }],
   },
 ];
 
@@ -144,27 +152,27 @@ ja.entities.push(
     location: { x: 8, y: 18 }, size: 1, invisible: true, dependsOn: ["npe:story-squirrel:briefing"], startNode: "found",
     nodes: [
       { id: "found", text: "You found a parcel tag under the snow. Wave to open it.", choices: [] },
-      { id: "opened", text: "The tag unlocks the Hidden Tunnel Vector challenge. Inspect its disk image on the Kali VM.", choices: [] },
+      { id: "opened", text: parcelTagReply, choices: [] },
     ],
-    emojiInteractions: [{ emoji: "👋", response: "The parcel tag opens. The tunnel case is ready.", effect: "sparkles", once: true, outputNodeId: "opened" }],
+    emojiInteractions: [{ emoji: "👋", response: parcelTagReply, effect: "sparkles", once: true, outputNodeId: "opened" }],
   },
   {
     id: "story-rune", name: "Frost Rune", characterId: "snowglobe-keeper", map: "story-service-tunnels",
     location: { x: 32, y: 18 }, size: 1, invisible: true, dependsOn: ["npe:story-strange:briefing"], startNode: "found",
     nodes: [
       { id: "found", text: "You found the frost rune beneath the ice. Wave to activate it.", choices: [] },
-      { id: "opened", text: "The rune unlocks Orbit Through the Rune. Decode the final note to confirm the route to the Star Engine.", choices: [] },
+      { id: "opened", text: frostRuneReply, choices: [] },
     ],
-    emojiInteractions: [{ emoji: "👋", response: "The rune activates the final tunnel case.", effect: "sparkles", once: true, outputNodeId: "opened" }],
+    emojiInteractions: [{ emoji: "👋", response: frostRuneReply, effect: "sparkles", once: true, outputNodeId: "opened" }],
   },
   {
     id: "story-star-sigil", name: "Star Sigil", characterId: "aurora-engineer", map: "story-castle",
     location: { x: 31, y: 18 }, size: 1, invisible: true, dependsOn: ["npe:story-surfer:briefing"], startNode: "found",
     nodes: [
       { id: "found", text: "You found the Star sigil beneath the throne frost. Wave to activate it.", choices: [] },
-      { id: "opened", text: "The sigil unlocks Doom's final case. Use the STORY-15 agent log to rebuild the approved truce-final chain.", choices: [] },
+      { id: "opened", text: starSigilReply, choices: [] },
     ],
-    emojiInteractions: [{ emoji: "👋", response: "The Star sigil unlocks Doom's final case.", effect: "sparkles", once: true, outputNodeId: "opened" }],
+    emojiInteractions: [{ emoji: "👋", response: starSigilReply, effect: "sparkles", once: true, outputNodeId: "opened" }],
   },
 );
 

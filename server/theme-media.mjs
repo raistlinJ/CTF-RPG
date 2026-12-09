@@ -129,7 +129,7 @@ export async function handleThemeMedia(req, { db, user, platformAdmin, theme, th
           if (!item || typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length>80 || !background) throw Error('Choose a name and background image for each new map location.');
           world.maps.push({id:`map-${crypto.randomUUID()}`,name:item.name.trim(),background,
             bounds:{left:0,right:39,top:0,bottom:27},spawn:{x:20,y:14},exit:null,floor:'#183440',wall:'#0d222c',obstacles:[],
-            ground:Array.from({length:1120},(_,i)=>[i%40,Math.floor(i/40)])});
+            ground:null});
         }
         if (assignedUploads.size !== sources.length) throw Error('Assign every uploaded image to a new item before saving.');
         const removedSet = new Set(removed);

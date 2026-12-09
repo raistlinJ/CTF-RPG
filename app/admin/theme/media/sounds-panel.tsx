@@ -1,6 +1,7 @@
 "use client";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import { useEffect, useRef, useState } from "react";
+import { MAX_SOUND_CLIPS } from "@/lib/pack-limits.mjs";
 
 type Clip = { name: string; src: string; source: "theme" | "upload" };
 type Settings = { sounds: { clips: Clip[] }; revision: number };
@@ -77,8 +78,8 @@ export default function SoundsPanel({ onDirtyChange, onSaved, knownRevision, act
   function queue(chosen: File[]) {
     const invalid = chosen.find(file => !/\.(wav|mp3|ogg)$/i.test(file.name) || file.size > 2 * 1024 * 1024 || file.size < 12);
     if (invalid) { setError(`"${invalid.name}": choose a WAV, MP3, or OGG file up to 2 MB.`); return; }
-    if (chosen.length + files.length > 10 || chosen.length + files.length + (settings?.sounds.clips.length || 0) > 40) {
-      setError("Choose at most 10 files and keep the library within 40 clips."); return;
+    if (chosen.length + files.length > 10 || chosen.length + files.length + (settings?.sounds.clips.length || 0) > MAX_SOUND_CLIPS) {
+      setError(`Choose at most 10 files and keep the library within ${MAX_SOUND_CLIPS} clips.`); return;
     }
     setFiles(current => [...current, ...chosen]); setError(""); setMessage("");
   }
@@ -94,7 +95,7 @@ export default function SoundsPanel({ onDirtyChange, onSaved, knownRevision, act
         {!clips.length && <p>No sound effects yet.</p>}
       </section>
       <section className="admin-editor theme-media-section"><h2>Upload sound effects</h2>
-        <p>WAV, MP3, or OGG. Up to 10 per upload, 2 MB per file, and 40 clips per theme.</p>
+        <p>WAV, MP3, or OGG. Up to 10 per upload, 2 MB per file, and {MAX_SOUND_CLIPS} clips per theme.</p>
         <label>Choose sounds<input type="file" accept=".wav,.mp3,.ogg,audio/wav,audio/mpeg,audio/ogg" multiple disabled={busy} onChange={e => { const chosen = Array.from(e.target.files || []); e.target.value = ""; queue(chosen); }} /></label>
         {files.length > 0 && <p>{files.map(file => file.name).join(", ")}</p>}
         <div className="entity-editor-actions"><button className="primary" type="button" disabled={!files.length || busy} onClick={() => void upload()}>{busy ? "Uploading…" : "Upload sounds"}</button>{files.length > 0 && <button className="text-button" type="button" disabled={busy} onClick={() => setFiles([])}>Clear selection</button>}</div>

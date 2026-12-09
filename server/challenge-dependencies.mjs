@@ -51,12 +51,13 @@ export async function handleChallengeDependencies(req, { db, user, platformAdmin
     if (updatedTheme.world.entities.some(e => updated.some(c => challengeTiles(c).some(p => entityOccupiesTile(e,c.map,p.x,p.y)))))
       throw Error("Choose a character location away from existing challenges.");
   } catch (e) { return reply({ error: e.issues?.map(i => i.message).join("; ") || e.message }, 400); }
-  const payload = JSON.stringify(updated), themePayload = JSON.stringify(updatedTheme);
-  if (new TextEncoder().encode(payload).byteLength > 1500000 || new TextEncoder().encode(themePayload).byteLength > 1500000)
+  const changesTheme = JSON.stringify(theme.world.entities || []) !== JSON.stringify(updatedTheme.world.entities);
+  const payload = JSON.stringify(updated);
+  const themePayload = changesTheme ? JSON.stringify(updatedTheme) : null;
+  if (new TextEncoder().encode(payload).byteLength > 1500000 || (themePayload && new TextEncoder().encode(themePayload).byteLength > 1500000))
     return reply({ error: "The challenge set or theme exceeds the 1.5 MB limit." }, 400);
   // The guard fails the transaction before either catalog changes if an administrator saved first.
   const guardId = crypto.randomUUID();
-  const changesTheme = JSON.stringify(theme.world.entities || []) !== JSON.stringify(updatedTheme.world.entities);
   try {
     await db.batch([
       db.prepare("INSERT INTO admin_user_action_guard(id,valid) VALUES(?,COALESCE((SELECT revision FROM challenge_catalog WHERE id='active'),0)=? AND COALESCE((SELECT revision FROM theme_catalog WHERE id='active'),0)=?)").bind(guardId, body.revision, themeRevision),

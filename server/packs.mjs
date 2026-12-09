@@ -1,10 +1,10 @@
-import { CONTENT_PACK_LIMIT, THEME_PACK_LIMIT, IMAGE_FILE_LIMIT, CHALLENGE_FILE_LIMIT, MIDI_FILE_LIMIT, PACK_IMPORT_REQUEST_LIMIT } from "../lib/pack-limits.mjs";
+import { CONTENT_PACK_LIMIT, THEME_PACK_LIMIT, IMAGE_FILE_LIMIT, CHALLENGE_FILE_LIMIT, MAX_SOUND_CLIPS, MIDI_FILE_LIMIT, PACK_IMPORT_REQUEST_LIMIT } from "../lib/pack-limits.mjs";
 import { challengeLocationAvailable } from "../lib/challenge-placement.mjs";
 import { validateProgressionDependencies } from "../lib/challenge-dependencies.mjs";
 import { planChallengePlacement } from "../lib/challenge-placement.mjs";
 import { gradingCompatible } from "./review.mjs";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
-import { parse, stringify } from "yaml";
+import { Document, parse, stringify } from "yaml";
 import {
   parseTheme,
   defaultTheme,
@@ -68,7 +68,7 @@ function withBundledSounds(theme) {
       if (Object.hasOwn(events, event.id)) continue;
       const src = `${base}/${event.id}.wav`;
       if (!clips.some(clip => clip.src === src)) {
-        if (clips.length >= 40) continue;
+        if (clips.length >= MAX_SOUND_CLIPS) continue;
         clips.push({name:event.label,src,source:"theme"});
       }
       events[event.id] = src;
@@ -126,10 +126,22 @@ async function packageAssets(entries, paths, store, readBase, limit = CONTENT_PA
     entries["assets" + path] = bytes;
   }
 }
+function themeManifest(theme) {
+  const bytes = strToU8(stringify(theme));
+  if (bytes.length <= CHALLENGE_FILE_LIMIT) return bytes;
+  // Dense painted maps can exceed the manifest limit in block-style YAML.
+  // Flow style keeps each ground tile list compact while preserving its structure.
+  const doc = new Document(theme, { aliasDuplicateObjects: false });
+  for (const [index, map] of theme.world.maps.entries()) {
+    if (!map.ground) continue;
+    doc.getIn(["world", "maps", index, "ground"]).flow = true;
+  }
+  return strToU8(doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
+}
 export async function exportPack(kind, state, store, readBase) {
   const entries = {};
   if (kind === "theme") {
-    entries["theme.yaml"] = strToU8(stringify(state.theme));
+    entries["theme.yaml"] = themeManifest(state.theme);
     await packageAssets(entries, themeAssetPaths(state.theme), store, readBase, THEME_PACK_LIMIT);
   } else {
     entries["content.yaml"] = strToU8(
@@ -162,7 +174,7 @@ async function unpack(file, kind) {
   if (file.size > limit) throw Error(`The ${kind} ZIP must be at most ${limit / 1048576} MB.`);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const filename = kind === "theme" ? "theme.yaml" : "content.yaml";
-  const entryLimit = kind === "theme" ? 512 : 250;
+  const entryLimit = kind === "theme" ? 1024 : 250;
   let size = 0;
   const names = new Set();
   // A large theme only needs its manifest in memory until we stage its referenced assets.

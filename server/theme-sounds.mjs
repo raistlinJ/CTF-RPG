@@ -1,6 +1,6 @@
 import {assetSize} from './asset-size.mjs';
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
-import { THEME_PACK_LIMIT, THEME_UPLOAD_LIMIT } from '../lib/pack-limits.mjs';
+import { MAX_SOUND_CLIPS, THEME_PACK_LIMIT, THEME_UPLOAD_LIMIT } from '../lib/pack-limits.mjs';
 import { parseTheme, themeAssetPaths } from '../lib/theme-schema.mjs';
 import { SOUND_EVENTS } from '../lib/sound-events.mjs';
 import { musicTracks } from '../lib/midi-playlist.mjs';
@@ -23,7 +23,7 @@ export async function handleThemeSounds(req, {db, user, platformAdmin, theme, th
       const form = await req.formData();
       if (!form.has('revision') || Number(form.get('revision')) !== themeRevision) return reply({error:'The theme changed. Reload Sounds before saving.'}, 409);
       const files = form.getAll('files');
-      if (!files.length || files.length > 10 || theme.sounds.clips.length + files.length > 40) throw Error('Choose up to 10 files; a theme supports 40 sound clips.');
+      if (!files.length || files.length > 10 || theme.sounds.clips.length + files.length > MAX_SOUND_CLIPS) throw Error(`Choose up to 10 files; a theme supports ${MAX_SOUND_CLIPS} sound clips.`);
       if (!assetStore) throw Error('Sound storage is unavailable.');
       const clips = [...theme.sounds.clips];
       for (const file of files) {

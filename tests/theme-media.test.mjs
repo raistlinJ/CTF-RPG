@@ -212,17 +212,31 @@ test('new appearances, bosses and maps save uploaded artwork together and retain
   assert.deepEqual(files.get(map.background.split('/').at(-1)),new Uint8Array(mapBytes));
   let state=await(await api(new Request('https://quest.test/api/admin/challenges'))).json();
   assert.equal(state.theme.world.buildings.length,initial.maps.length-1);
-  const location=state.theme.world.maps.find(m=>m.id===map.id);assert.equal(location.exit,null);assert.equal(location.ground.length,1120);assert.deepEqual(location.spawn,{x:20,y:14});
+  const location=state.theme.world.maps.find(m=>m.id===map.id);assert.equal(location.exit,null);assert.equal(location.ground,null);assert.deepEqual(location.spawn,{x:20,y:14});
   assert.ok(themeBossStyles(state.theme).some(s=>s.id===boss.id&&s.sprite===saved.bossSprites[boss.id]));
   assert.equal(createWorld(state.theme.world).canSpawn(map.id,20,14),true);
   const challenge={id:'custom-boss-question',map:map.id,object:'Gateway',region:'Server room',location:{x:25,y:15},text:'Answer.',flags:['flag'],points:10,icon:'boss',bossStyle:boss.id,iconSize:3};
   const challengeResponse=await send('/api/admin/challenges',{revision:0,themeRevision:saved.revision,challenge});assert.equal(challengeResponse.status,200,JSON.stringify(await challengeResponse.json()));
   state=await(await api(new Request('https://quest.test/api/admin/challenges'))).json();
-  const world=createWorld(state.theme.world),town=state.theme.world.maps.find(m=>m.id==='town'),ground=[];
+  const world=createWorld(state.theme.world),ground=[];
+  assert.equal(world.terrainBlocked(map.id,0,0),false);
+  assert.equal(world.terrainBlocked(map.id,39,27),false);
   for(let y=0;y<28;y++)for(let x=0;x<40;x++)if(!world.terrainBlocked('town',x,y))ground.push([x,y]);
   const form=new FormData();form.set('map',JSON.stringify({id:'town',ground}));form.set('themeRevision',String(state.themeRevision));form.set('contentRevision',String(state.revision));form.set('transports',JSON.stringify([{id:'server-room-route',map:'town',location:{x:18,y:21},to:map.id}]));
   const linked=await api(new Request('https://quest.test/api/admin/maps',{method:'POST',headers:{Origin:'https://quest.test'},body:form}));assert.equal(linked.status,200,JSON.stringify(await linked.json()));
-  state=await(await api(new Request('https://quest.test/api/admin/challenges'))).json();const engine=createWorld(state.theme.world);
+  state=await(await api(new Request('https://quest.test/api/admin/challenges'))).json();
+  const roomForm = new FormData();
+  const openGround = Array.from({ length: 40 * 28 }, (_, index) => [index % 40, Math.floor(index / 40)]);
+  roomForm.set('map', JSON.stringify({ id: map.id, ground: openGround }));
+  roomForm.set('themeRevision', String(state.themeRevision));
+  roomForm.set('contentRevision', String(state.revision));
+  const roomSave = await api(new Request('https://quest.test/api/admin/maps', {
+    method: 'POST', headers: { Origin: 'https://quest.test' }, body: roomForm,
+  }));
+  assert.equal(roomSave.status, 200, JSON.stringify(await roomSave.json()));
+  state=await(await api(new Request('https://quest.test/api/admin/challenges'))).json();
+  assert.equal(state.theme.world.maps.find(m => m.id === map.id).ground, null);
+  const engine=createWorld(state.theme.world);
   const arrived=engine.step({map:'town',pos:{x:18,y:20}},0,1);assert.equal(arrived.map,map.id);assert.deepEqual(arrived.pos,location.spawn);
   const returned=engine.step(engine.step(arrived,0,1),0,-1);assert.equal(returned.map,'town');
   // The custom appearance is loaded through the player's ordinary theme config.
@@ -246,7 +260,7 @@ test('new appearances, bosses and maps save uploaded artwork together and retain
  }finally{sqlite.close();}
 });
 
-test('new bosses and maps reject invalid images, incomplete names, catalog overflow and stale revisions atomically',async()=>{
+test('new bosses and maps reject invalid images, incomplete names, oversized batches and stale revisions atomically',async()=>{
  const sqlite=new DatabaseSync(':memory:');initializeSchema(sqlite);
  try {
   const config=parseGame('characters:\n - id: web\n   name: Web'),db=createSQLiteAdapter(sqlite),api=createApi({db,config,challenges:[],platformAdmin:true,readBaseAsset:path=>new Uint8Array(readFileSync('public'+path))});
@@ -256,8 +270,63 @@ test('new bosses and maps reject invalid images, incomplete names, catalog overf
   const saved=await send({newBosses:[{name:'Boss',sprite:'/sprites/web.png'}]});assert.equal(saved.status,200);const state=await saved.json();
   assert.equal((await send({newMaps:[{name:'Room',background:'/sprites/web.png'}]})).status,409);
   const before=sqlite.prepare("SELECT payload FROM theme_catalog WHERE id='active'").get().payload;
-  const tooMany={...JSON.parse(before),bosses:Array.from({length:31},(_,i)=>({id:`boss-overflow-${i}`,label:'Boss'})),bossSprites:Object.fromEntries(Array.from({length:31},(_,i)=>[`boss-overflow-${i}`,'/sprites/web.png']))};assert.throws(()=>parseTheme(tooMany));
   const invalidCustom={...JSON.parse(before),bossSprites:{}};assert.throws(()=>parseTheme(invalidCustom));
   assert.equal(state.bosses.length,1);assert.equal(sqlite.prepare("SELECT payload FROM theme_catalog WHERE id='active'").get().payload,before);
  }finally{sqlite.close();}
+});
+
+test('admins can save 60 appearances, 60 custom bosses and 200 map locations', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  initializeSchema(sqlite);
+  try {
+    const config = parseGame('characters:\n - id: web\n   name: Web');
+    const theme = defaultTheme(config);
+    const [hero] = theme.characters;
+    const sprite = hero.sprite;
+    theme.characters.push(...Array.from({ length: 59 - theme.characters.length }, (_, i) => ({
+      ...hero, id: `npc-${i}`, name: `NPC ${i}`, appearanceFor: 'entity',
+    })));
+    theme.bosses = Array.from({ length: 59 }, (_, i) => ({ id: `boss-custom-${i}`, label: `Boss ${i}` }));
+    theme.bossSprites = Object.fromEntries(theme.bosses.map(({ id }) => [id, sprite]));
+    theme.world.maps.push(...Array.from({ length: 199 - theme.world.maps.length }, (_, i) => ({
+      id: `room-${i}`, name: `Room ${i}`, background: sprite,
+      bounds: { left: 0, right: 39, top: 0, bottom: 27 }, spawn: { x: 20, y: 14 },
+    })));
+    sqlite.prepare("INSERT INTO theme_catalog(id,payload,revision) VALUES('active',?,1)").run(JSON.stringify(theme));
+
+    const api = createApi({
+      db: createSQLiteAdapter(sqlite), config, challenges: [], platformAdmin: true,
+      readBaseAsset: path => new Uint8Array(readFileSync('public' + path)),
+    });
+    const url = 'https://quest.test/api/admin/theme-media';
+    const assign = (revision, changes) => api(new Request(url, {
+      method: 'POST', headers: { Origin: 'https://quest.test', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'assign', revision, characterSprites: {}, bossSprites: {}, mapBackgrounds: {}, ...changes }),
+    }));
+    const additions = {
+      newAppearances: [{ name: 'Final guide', appearanceFor: 'entity', sprite }],
+      newBosses: [{ name: 'Final boss', sprite }],
+      newMaps: [{ name: 'Final room', background: sprite }],
+    };
+    const response = await assign(1, additions);
+    const saved = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(saved));
+    assert.equal(saved.characters.length, 60);
+    assert.equal(saved.characters.at(-1).appearanceFor, 'entity');
+    assert.equal(saved.bosses.length, 60);
+    assert.equal(saved.maps.length, 200);
+
+    for (const [field, limit] of [['newAppearances', 60], ['newBosses', 60], ['newMaps', 200]]) {
+      const rejected = await assign(saved.revision, { [field]: additions[field] });
+      assert.equal(rejected.status, 400);
+      assert.match((await rejected.json()).error, new RegExp(`at most ${limit} element`));
+    }
+    const current = await (await api(new Request(url))).json();
+    assert.equal(current.revision, saved.revision);
+    assert.deepEqual(current.characters, saved.characters);
+    assert.deepEqual(current.bosses, saved.bosses);
+    assert.deepEqual(current.maps, saved.maps);
+  } finally {
+    sqlite.close();
+  }
 });

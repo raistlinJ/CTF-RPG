@@ -18,8 +18,10 @@ import { stringify, parse } from "yaml";
 import { createApi } from "../server/api.mjs";
 import { initializeSchema, createSQLiteAdapter } from "../server/sqlite.mjs";
 import { parseGame, parseChallenges } from "../lib/config-schema.mjs";
+import { CHALLENGE_FILE_LIMIT, MAX_CHALLENGES, MAX_THEME_MAPS, MAX_THEME_MEDIA } from "../lib/pack-limits.mjs";
 import { defaultTheme } from "../lib/theme-schema.mjs";
 import { createWorld } from "../lib/world-data.mjs";
+import { exportPack } from "../server/packs.mjs";
 import { createSnapshot, exportFullBackup } from "../server/backup.mjs";
 const baseline = parseChallenges(
   readFileSync("content/challenges.yaml", "utf8"),
@@ -187,7 +189,7 @@ function form(file, state, paired) {
   return f;
 }
 
-test("100 maps and 500 challenges work through pack imports, dependencies, bulk edits and backups", async (t) => {
+test("map and challenge catalog limits work through pack imports, dependencies, bulk edits and backups", async (t) => {
   const { sqlite, db, config, client } = setup();
   t.after(() => sqlite.close());
   const admin = client();
@@ -195,29 +197,32 @@ test("100 maps and 500 challenges work through pack imports, dependencies, bulk 
   const before = (await admin("/api/admin/packs")).data;
   const theme = custom(config);
   const room = theme.world.maps[1];
-  for (let index = 2; index < 100; index++)
+  for (let index = 2; index < MAX_THEME_MAPS; index++)
     theme.world.maps.push({ ...structuredClone(room), id: `room-${index}`, name: `Room ${index}` });
-  const challenges = theme.world.maps.flatMap(map => Array.from({ length: 5 }, (_, index) => ({
-    ...structuredClone(content[0]),
-    id: `${map.id}-${index}`,
-    map: map.id,
-    location: { x: 10 + index, y: 6 },
-    downloads: [],
-  })));
+  const challenges = Array.from({ length: MAX_CHALLENGES }, (_, index) => {
+    const map = theme.world.maps[index % MAX_THEME_MAPS];
+    return {
+      ...structuredClone(content[0]),
+      id: `challenge-${index}`,
+      map: map.id,
+      location: { x: 10 + Math.floor(index / MAX_THEME_MAPS), y: 6 },
+      downloads: [],
+    };
+  });
   const themeBytes = themeZip(theme);
   const extraMap = { ...theme, world: { ...theme.world, maps: [...theme.world.maps, { ...room, id: "extra-room" }] } };
   const rejectedTheme = await admin("/api/admin/packs?kind=theme", form(themeZip(extraMap), before));
   assert.equal(rejectedTheme.status, 400);
-  assert.match(rejectedTheme.data.error, /at most 100/);
+  assert.match(rejectedTheme.data.error, new RegExp(`at most ${MAX_THEME_MAPS}`));
   const extraChallenge = { ...structuredClone(challenges[0]), id: "extra-challenge", location: { x: 15, y: 6 } };
   const rejectedContent = await admin("/api/admin/packs?kind=theme",
     form(themeBytes, before, contentZip([...challenges, extraChallenge])));
   assert.equal(rejectedContent.status, 400);
-  assert.match(rejectedContent.data.error, /at most 500/);
+  assert.match(rejectedContent.data.error, new RegExp(`at most ${MAX_CHALLENGES}`));
 
   const imported = await admin("/api/admin/packs?kind=theme", form(themeBytes, before, contentZip(challenges)));
   assert.equal(imported.status, 200, JSON.stringify(imported.data));
-  assert.equal(imported.data.placement.kept, 500);
+  assert.equal(imported.data.placement.kept, MAX_CHALLENGES);
   const graph = await admin("/api/admin/challenge-dependencies", {
     revision: imported.data.contentRevision,
     themeRevision: imported.data.themeRevision,
@@ -232,10 +237,69 @@ test("100 maps and 500 challenges work through pack imports, dependencies, bulk 
     visibility: "hidden",
   });
   assert.equal(edited.status, 200, JSON.stringify(edited.data.error));
-  assert.equal(edited.data.updated, 500);
+  assert.equal(edited.data.updated, MAX_CHALLENGES);
   const snapshot = await createSnapshot({ db, config, challenges: baseline });
-  assert.equal(snapshot.theme.world.maps.length, 100);
-  assert.equal(snapshot.challenges.length, 500);
+  assert.equal(snapshot.theme.world.maps.length, MAX_THEME_MAPS);
+  assert.equal(snapshot.challenges.length, MAX_CHALLENGES);
+});
+
+test("a theme with dense painted maps round-trips through the expanded ZIP entry budget", async (t) => {
+  const { sqlite, config, client } = setup();
+  t.after(() => sqlite.close());
+  const admin = client();
+  await admin("/api/auth", { mode: "login", username: "teacher", password: "teacher-password" });
+  const before = (await admin("/api/admin/packs")).data;
+  const theme = custom(config);
+  const room = theme.world.maps[1];
+  for (let index = 2; index < MAX_THEME_MAPS; index++) {
+    const ground = Array.from({ length: 1119 - index % 20 }, (_, tile) => [tile % 40, Math.floor(tile / 40)]);
+    theme.world.maps.push({ ...room, id: `room-${index}`, name: `Room ${index}`, ground });
+  }
+  for (const map of theme.world.maps) {
+    map.background = `/maps/${map.id}.gif`;
+    map.originalBackground = `/maps/${map.id}-original.gif`;
+  }
+  theme.media = Array.from({ length: MAX_THEME_MEDIA }, (_, index) => ({
+    id: `image-${index}`,
+    name: `Image ${index}`,
+    src: `/media/image-${index}.gif`,
+    source: "theme",
+  }));
+  assert.ok(strToU8(stringify(theme)).length > CHALLENGE_FILE_LIMIT);
+
+  const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+  const exported = await exportPack("theme", { theme }, null, (path) => {
+    if (!path.endsWith(".gif")) return readFileSync(`public${path}`);
+    const comment = strToU8(path);
+    // An identifying GIF comment keeps each valid image distinct after import.
+    return Uint8Array.of(...gif.subarray(0, -1), 0x21, 0xfe, comment.length, ...comment, 0, 0x3b);
+  });
+  const entries = unzipSync(new Uint8Array(await exported.arrayBuffer()));
+  assert.ok(Object.keys(entries).length > 512);
+  assert.ok(entries["theme.yaml"].length <= CHALLENGE_FILE_LIMIT);
+  for (let index = Object.keys(entries).length; index < 1024; index++)
+    entries[`__MACOSX/metadata-${index}`] = new Uint8Array();
+
+  const oversized = zipSync({ ...entries, "__MACOSX/extra": new Uint8Array() }, { level: 1 });
+  const rejected = await admin("/api/admin/packs?kind=theme", form(oversized, before));
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.data.error, /too many files/);
+
+  const imported = await admin("/api/admin/packs?kind=theme", form(zipSync(entries, { level: 1 }), before, contentZip(content)));
+  assert.equal(imported.status, 200, JSON.stringify(imported.data));
+  const state = (await admin("/api/admin/packs")).data;
+  assert.equal(state.theme.world.maps.length, MAX_THEME_MAPS);
+  assert.equal(state.theme.media.length, MAX_THEME_MEDIA);
+  assert.deepEqual(state.theme.world.maps.at(-1).ground, theme.world.maps.at(-1).ground);
+  assert.notEqual(state.theme.world.maps.at(-1).background, state.theme.world.maps.at(-1).originalBackground);
+  assert.ok(strToU8(JSON.stringify(state.theme)).length > 1500000);
+  const graph = await admin("/api/admin/challenge-dependencies", {
+    revision: imported.data.contentRevision,
+    themeRevision: imported.data.themeRevision,
+    dependencies: content.map(({ id }) => ({ id, dependsOn: [] })),
+  });
+  assert.equal(graph.status, 200, JSON.stringify(graph.data.error));
+  assert.equal(graph.data.themeRevision, imported.data.themeRevision);
 });
 
 test("student branch packs import JA and Story routes with videos, locks, and hidden paths", async (t) => {
