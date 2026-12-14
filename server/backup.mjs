@@ -541,7 +541,7 @@ export async function exportFullBackup(state, assets = {}) {
     JSON.stringify({ d1: "DB", r2: "QUEST_FILES" }, null, 2),
   );
   entries["RESTORE.md"] = strToU8(
-    `CTF-RPG complete backup\n\n1. Extract this ZIP into a new directory.\n2. Install Node.js 24 and run npm ci.\n3. Run npm run restore -- backup.json.\n4. Run npm run start:selfhost and open http://localhost:3000.\n\nThe ready-built frontend is included. You can also modify the included source and run npm run build:selfhost.\nAccounts retain their passwords through salted hashes. Active sessions are excluded.\nRestore creates a root .env containing the protected administrator username. Sign in with the restored account password. To choose another restored account as the protected admin, use --admin USERNAME during restore. ADMIN_PASSWORD is needed only when creating a new protected administrator.\nLocal assets are included; external file URLs continue to depend on their external hosts.\nKeep this ZIP private: it contains password hashes, flags, and student progress.\nSee BACKUPS.md and ADMIN_GUIDE.md for details.\n`,
+    `CTF-RPG complete backup\n\nOn an existing installation, sign in as the protected administrator. Open Manage → Import & backup → Import, select this ZIP, check Accounts & progress and review the replacement. Type RESTORE to confirm. This keeps the installed application and local administrator login.\n\nTo recreate the application on a fresh server\n\n1. Extract this ZIP into a new directory.\n2. Install Node.js 24 and run npm ci.\n3. Run npm run restore -- backup.json.\n4. Run npm run start:selfhost and open http://localhost:3000.\n\nThe ready-built frontend is included. You can also modify the included source and run npm run build:selfhost.\nAccounts retain their passwords through salted hashes. Active sessions are excluded.\nRestore creates a root .env containing the protected administrator username. Sign in with the restored account password. To choose another restored account as the protected admin, use --admin USERNAME during restore. ADMIN_PASSWORD is needed only when creating a new protected administrator.\nLocal assets are included; external file URLs continue to depend on their external hosts.\nKeep this ZIP private: it contains password hashes, flags, and student progress.\nSee BACKUPS.md and ADMIN_GUIDE.md for details.\n`,
   );
   const size = Object.values(entries).reduce((s, b) => s + b.length, 0);
   if (size > FULL_BACKUP_LIMIT)
@@ -550,6 +550,7 @@ export async function exportFullBackup(state, assets = {}) {
   return new Response(archive, {
     headers: {
       "Content-Type": "application/zip",
+      "Content-Length": String(archive.byteLength),
       "Content-Disposition": `attachment; filename="ctf-rpg-backup-${snapshot.createdAt.slice(0, 10)}.zip"`,
       "Cache-Control": "no-store",
     },

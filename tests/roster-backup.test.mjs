@@ -388,6 +388,7 @@ test("full ZIP recreates accounts/passwords/progress, configuration, assets and 
     const exported = await admin("/api/admin/backup");
     assert.equal(exported.status, 200);
     assert.equal(exported.headers.get("content-type"), "application/zip");
+    assert.equal(exported.headers.get("content-length"), String(exported.bytes.byteLength));
     const entries = unzipSync(exported.bytes);
     for (const path of [
       "package.json",

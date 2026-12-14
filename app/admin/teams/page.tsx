@@ -1,10 +1,11 @@
 "use client";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import AdminHeader from "../admin-header";
+import FullBackupButton from "../full-backup-button";
 import TeamsNav from "./teams-nav";
 import GiftPointsDialog from "./gift-points-dialog";
 import { useEffect, useState } from "react";
-import { Download, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import TeamPanel from "@/app/team-panel";
 import { useConversationInbox } from "@/app/use-conversation-inbox";
@@ -68,7 +69,7 @@ export default function TeamsAdmin() {
     <section className="admin-workspace">
       <TeamsNav active="manage" />
       <div className="roster-heading"><div><span className="eyebrow">ADMIN STUDIO</span><h1>Manage teams</h1><p>Manage team access, chat, members and points.</p></div>
-        {allowed && <a className="secondary-button" href="/api/admin/backup"><Download size={17}/>Full backup</a>}
+        {allowed && <FullBackupButton />}
       </div>
       {error && <p className="error" role="alert">{error}</p>}{message && <p className="success" role="status">{message}</p>}
       {loading ? <p role="status">Loading teams…</p> : !allowed ? <a href="/admin">Sign in as an admin</a> : <>

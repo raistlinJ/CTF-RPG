@@ -1,12 +1,12 @@
 "use client";
 import AdminHeader from "../admin-header";
+import FullBackupButton from "../full-backup-button";
 import UsersNav from "./users-nav";
 import { useEffect, useRef, useState } from "react";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import {
   Plus,
   Save,
-  Download,
   Users,
   RefreshCw,
 } from "lucide-react";
@@ -269,10 +269,7 @@ export default function UsersPage({ mode = "roster" }: { mode?: "roster" | "deta
           </div>
           {allowed && mode === "roster" && (
             <div className="admin-actions">
-              <a className="secondary-button" href="/api/admin/backup">
-                <Download size={17} />
-                Full backup
-              </a>
+              <FullBackupButton />
               <a className="primary" href="/admin/users/details">
                 <Plus size={17} />
                 New user

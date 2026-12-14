@@ -4,7 +4,7 @@ import {stat as fileStat, readFile, writeFile, rename, rm} from "node:fs/promise
 import {assetKeyPattern, assetTypes} from "./packs.mjs";
 import {pageRoute} from '../lib/page-routes.mjs';
 import {createAuthRateLimiter} from './auth-rate-limit.mjs';
-import { THEME_UPLOAD_LIMIT, MAP_UPLOAD_REQUEST_LIMIT, PACK_IMPORT_REQUEST_LIMIT, CTFD_IMPORT_REQUEST_LIMIT, CHALLENGE_FILE_LIMIT, PUBLIC_BACKUP_ASSET_LIMIT } from "../lib/pack-limits.mjs";
+import { THEME_UPLOAD_LIMIT, MAP_UPLOAD_REQUEST_LIMIT, PACK_IMPORT_REQUEST_LIMIT, BACKUP_IMPORT_REQUEST_LIMIT, CTFD_IMPORT_REQUEST_LIMIT, CHALLENGE_FILE_LIMIT, PUBLIC_BACKUP_ASSET_LIMIT } from "../lib/pack-limits.mjs";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
@@ -186,7 +186,7 @@ const server = createServer(async (req, res) => {
       const chunks = [];
       let length = 0;
       const bodyLimit =
-        url.pathname === "/api/admin/ctfd-import" ? CTFD_IMPORT_REQUEST_LIMIT : url.pathname === "/api/admin/packs" ? PACK_IMPORT_REQUEST_LIMIT : ["/api/admin/theme-audio", "/api/admin/theme-media", "/api/admin/theme-sounds"].includes(url.pathname) ? THEME_UPLOAD_LIMIT : url.pathname === "/api/admin/maps" ? MAP_UPLOAD_REQUEST_LIMIT : url.pathname === "/api/admin/challenge-videos" ? 4 * 1024 * 1024 : url.pathname === "/api/admin/challenge-files" ? CHALLENGE_FILE_LIMIT : 524288;
+        url.pathname === "/api/admin/backup" ? BACKUP_IMPORT_REQUEST_LIMIT : url.pathname === "/api/admin/ctfd-import" ? CTFD_IMPORT_REQUEST_LIMIT : url.pathname === "/api/admin/packs" ? PACK_IMPORT_REQUEST_LIMIT : ["/api/admin/theme-audio", "/api/admin/theme-media", "/api/admin/theme-sounds"].includes(url.pathname) ? THEME_UPLOAD_LIMIT : url.pathname === "/api/admin/maps" ? MAP_UPLOAD_REQUEST_LIMIT : url.pathname === "/api/admin/challenge-videos" ? 4 * 1024 * 1024 : url.pathname === "/api/admin/challenge-files" ? CHALLENGE_FILE_LIMIT : 524288;
       const rejectUpload = () => {
         req.resume(); // Drain without retaining the rejected upload or closing before the response flushes.
         res.writeHead(413, { "Content-Type": "application/json", "Cache-Control": "no-store" });

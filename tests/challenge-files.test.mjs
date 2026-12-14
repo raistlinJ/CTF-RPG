@@ -26,7 +26,7 @@ function setup({storage=true}={}){
   const bytes=new Uint8Array(await response.arrayBuffer());return{status:response.status,headers:response.headers,bytes,data:response.headers.get('content-type')?.includes('json')?JSON.parse(strFromU8(bytes)):null};
  };}
  async function login(username){const call=client();assert.equal((await call('/api/auth',{mode:username==='teacher'?'login':'register',username,password:username==='teacher'?'teacher-password':'student-password',hero:'web'})).status,200);return call;}
- return {sqlite,files,store,client,login};
+ return {sqlite,files,store,client,login,config};
 }
 const upload=(name)=>'/api/admin/challenge-files?'+new URLSearchParams({name});
 
@@ -262,4 +262,84 @@ test('one game ZIP restores both catalogs, local Markdown files and media owners
   assert.equal(copy.solveVideo, challenge.solveVideo);
   assert.deepEqual((await other(link)).bytes, entries['assets' + worksheet]);
   assert.equal((await install(archive.bytes)).status, 400, 'stale copy rejected');
+});
+
+test('web restore validates the full backup, scopes replacements, and retains the destination admin login', async t => {
+  const source = setup(), target = setup();
+  t.after(() => { source.sqlite.close(); target.sqlite.close(); });
+  const admin = await source.login('teacher'), other = await target.login('teacher');
+  await source.login('alice');
+  target.config.admin.protectedUsername = 'teacher';
+  const local = await target.login('bob');
+  source.sqlite.exec("INSERT INTO solved(user,challenge,points) SELECT id,'files-puzzle',50 FROM students WHERE username='alice'");
+  const bytes = new Uint8Array([1,2,3,4]);
+  const file = (await admin(upload('lab.bin'), bytes)).data;
+  const retired = (await admin(upload('retired.bin'), new Uint8Array([5,6]))).data;
+  source.store.keys = () => source.files.keys();
+  const saved = await admin('/api/admin/challenges', {
+    revision:0, editingId:definition.id, challenge:{...definition,downloads:[{url:file.url,filename:file.filename,name:file.name}]},
+  });
+  assert.equal(saved.status,200,JSON.stringify(saved.data));
+  const archive = await admin('/api/admin/backup?includeStored=true');
+  assert.equal(archive.status,200,JSON.stringify(archive.data));
+  const entries = unzipSync(archive.bytes, {filter:e => /^(backup.json|public\/|data\/pack-assets\/)/.test(e.name)});
+  const snapshot = JSON.parse(strFromU8(entries['backup.json']));
+  snapshot.accounts.find(a => a.username === 'teacher').hash = '0'.repeat(64);
+  entries['backup.json'] = new TextEncoder().encode(JSON.stringify(snapshot));
+  const endpoint = '/api/admin/backup';
+  const send = (caller, data, selection, theme = 0, content = 0, confirm = 'RESTORE') => {
+    const form = new FormData();
+    form.set('file',new File([data],'backup.zip'));
+    form.set('selection',selection);
+    form.set('themeRevision',String(theme));
+    form.set('contentRevision',String(content));
+    form.set('confirm',confirm);
+    return caller(endpoint,form);
+  };
+  const zip = zipSync(entries,{level:0});
+  assert.equal((await send(local,zip,'full')).status,403);
+  target.sqlite.exec("UPDATE students SET role='admin',managed=1 WHERE username='bob'");
+  assert.equal((await local('/api/admin/packs')).data.canRestore,false);
+  assert.match((await send(local,zip,'full')).data.error,/protected administrator/);
+  assert.equal((await send(other,zip,'full',0,0,'')).status,400);
+  const broken = {...entries};
+  delete broken['data/pack-assets/' + retired.url.slice(12)];
+  assert.match((await send(other,zipSync(broken,{level:0}),'full')).data.error,/missing/);
+  broken['data/pack-assets/' + file.url.slice(12)] = new Uint8Array([7]);
+  assert.match((await send(other,zipSync(broken,{level:0}),'full')).data.error,/checksum/);
+  assert.equal((await local('/api/game')).status,200);
+  const content = await send(other,archive.bytes,'content');
+  assert.equal(content.status,200,JSON.stringify(content.data));
+  assert.equal(content.data.themeRevision,0);
+  assert.equal(content.data.contentRevision,1);
+  assert.deepEqual(target.files.get(file.url.slice(12)),bytes);
+  assert.equal(target.files.has(retired.url.slice(12)),false);
+  assert.equal((await local('/api/game')).status,200);
+  const world = await send(other,zip,'theme',0,1);
+  assert.equal(world.status,200,JSON.stringify(world.data));
+  assert.equal(world.data.contentRevision,1);
+  assert.equal(world.data.themeRevision,1);
+  assert.equal((await send(other,zip,'full')).status,400,'stale revisions');
+  assert.equal((await local('/api/game')).status,200);
+  target.sqlite.exec(`CREATE TRIGGER simulate_restore_failure BEFORE INSERT ON theme_catalog
+    BEGIN SELECT RAISE(ABORT, 'Simulated write failure'); END`);
+  assert.equal((await send(other,zip,'full',1,1)).status,400);
+  target.sqlite.exec("DROP TRIGGER simulate_restore_failure");
+  assert.equal((await local('/api/game')).status,200,'current session survived rollback');
+  const unchanged = (await other('/api/admin/packs')).data;
+  assert.equal(unchanged.themeRevision,1);
+  assert.equal(unchanged.contentRevision,1);
+  assert.equal(target.sqlite.prepare('SELECT COUNT(*) AS n FROM solved').get().n,0);
+  const restored = await send(other,zip,'full',1,1);
+  assert.equal(restored.status,200,JSON.stringify(restored.data));
+  assert.equal(restored.data.restored,true);
+  assert.equal((await other('/api/admin/packs')).status,401);
+  assert.equal((await local('/api/game')).status,401);
+  assert.equal(target.sqlite.prepare("SELECT COUNT(*) AS n FROM students WHERE username='bob'").get().n,0);
+  assert.equal(target.sqlite.prepare("SELECT points FROM solved JOIN students ON students.id=solved.user WHERE username='alice'").get().points,50);
+  assert.ok(target.files.has(retired.url.slice(12)));
+  const signedIn = await target.login('teacher');
+  const state = (await signedIn('/api/admin/packs')).data;
+  assert.equal(state.themeRevision,2);
+  assert.equal(state.contentRevision,2);
 });

@@ -1,3 +1,4 @@
+import { importBackup } from "./backup-import.mjs";
 import { playerCompletions, sharedCompletionsSQL, unsolvedForTeamSQL, completionUsersSQL, sharedHintSpendSQL, expeditionBalanceSQL } from "./team-progress.mjs";
 import { invalidateSharedCache } from './shared-cache.mjs';
 import { bulkChallengeVisibility } from "./challenge-bulk.mjs";
@@ -356,17 +357,33 @@ function createRequestApi({
     if (path === "/api/admin/theme-audio") return handleThemeAudio(req,{db, user, platformAdmin, theme, themeRevision, assetStore, readBaseAsset});
     if (path === "/api/admin/theme-sounds") return handleThemeSounds(req,{db, user, platformAdmin, theme, themeRevision, assetStore, readBaseAsset});
     if (path === "/api/admin/theme-media") return handleThemeMedia(req,{db, user, platformAdmin, theme, themeRevision, assetStore, readBaseAsset});
-    if (path === "/api/admin/packs") {
+    if (path === "/api/admin/packs" || (path === "/api/admin/backup" && method === "POST")) {
       const u = await user(req);
       if (!platformAdmin && u?.role !== "admin")
         return json({ error: "Administrator access required." }, u ? 403 : 401);
       const current = await catalog(),
         kind = new URL(req.url).searchParams.get("kind");
+      const protectedName = protectedAdminUsername(config);
+      const canRestore = platformAdmin || !protectedName || protectedName === u?.username;
+      const context = {
+        db, config, theme, themeRevision, challenges: current.challenges,
+        contentRevision: current.revision, store: assetStore,
+      };
+      if (path === "/api/admin/backup") {
+        try {
+          return json({ok:true, ...await importBackup(req, {
+            ...context, canRestore, administrator: protectedName || u?.username,
+          })});
+        } catch (e) {
+          return json({error:e.message || "Invalid backup."}, 400);
+        }
+      }
       if (method === "GET" && !kind)
         return json({
           theme,
           themeRevision,
           contentRevision: current.revision,
+          canRestore,
           challengeCount: current.challenges.length,
           presets: presetCatalog(),
         });
@@ -391,19 +408,7 @@ function createRequestApi({
         if (method === "POST")
           return json({
             ok: true,
-            ...(await importPacks(
-              req,
-              {
-                db,
-                config,
-                theme,
-                themeRevision,
-                challenges: current.challenges,
-                contentRevision: current.revision,
-                store: assetStore,
-              },
-              kind,
-            )),
+            ...(await importPacks(req, context, kind)),
           });
       } catch (e) {
         return json({ error: e.message || "Invalid pack." }, 400);

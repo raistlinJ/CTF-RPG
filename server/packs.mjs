@@ -1,6 +1,6 @@
 import { DEFAULT_ADMIN_SPRITE } from "../lib/administrator-appearance.mjs";
 import { themeBossStyles } from "../lib/challenge-icon.mjs";
-import { GAME_PACK_LIMIT, CONTENT_PACK_LIMIT, THEME_PACK_LIMIT, IMAGE_FILE_LIMIT, CHALLENGE_FILE_LIMIT, MAX_SOUND_CLIPS, MIDI_FILE_LIMIT, PACK_IMPORT_REQUEST_LIMIT } from "../lib/pack-limits.mjs";
+import { FULL_BACKUP_LIMIT, GAME_PACK_LIMIT, CONTENT_PACK_LIMIT, THEME_PACK_LIMIT, IMAGE_FILE_LIMIT, CHALLENGE_FILE_LIMIT, MAX_SOUND_CLIPS, MIDI_FILE_LIMIT, PACK_IMPORT_REQUEST_LIMIT } from "../lib/pack-limits.mjs";
 import { challengeLocationAvailable } from "../lib/challenge-placement.mjs";
 import { validateProgressionDependencies } from "../lib/challenge-dependencies.mjs";
 import { planChallengePlacement } from "../lib/challenge-placement.mjs";
@@ -169,8 +169,8 @@ function contentAssets(challenges) {
   return { paths, inline };
 }
 export const contentPaths = challenges => [...contentAssets(challenges).paths];
-const packLimits = { theme: THEME_PACK_LIMIT, content: CONTENT_PACK_LIMIT, game: GAME_PACK_LIMIT };
-const entryLimits = { theme: 1024, content: 250, game: 1274 };
+const packLimits = { theme: THEME_PACK_LIMIT, content: CONTENT_PACK_LIMIT, game: GAME_PACK_LIMIT, backup: FULL_BACKUP_LIMIT };
+const entryLimits = { theme: 1024, content: 250, game: 1274, backup: 25000 };
 async function sha256(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
     b => b.toString(16).padStart(2, "0")).join("");
@@ -195,16 +195,22 @@ function themeManifest(theme) {
   }
   return strToU8(doc.toString({ lineWidth: 0, flowCollectionPadding: false }));
 }
+// Explicit artwork keeps a copy independent of the destination's defaults.
+// Older backups may predate an asset, so only use defaults present in the ZIP.
+export function withDefaultArtwork(theme, available = () => true) {
+  const adminSprite = theme.adminSprite || (available(DEFAULT_ADMIN_SPRITE) ? DEFAULT_ADMIN_SPRITE : null);
+  const bossSprites = Object.fromEntries(themeBossStyles(theme)
+    .filter(style => theme.bossSprites?.[style.id] || available(style.sprite))
+    .map(style => [style.id, style.sprite]));
+  return {...theme, adminSprite, bossSprites};
+}
 export async function exportPack(kind, state, store, readBase) {
   const limit = packLimits[kind];
   const {challenges} = state;
   let {theme} = state;
   const files = Object.create(null);
   if (kind === "game") {
-    // Capture implicit artwork too, so a different installation's defaults
-    // cannot change the look of the copied game.
-    theme = { ...theme, adminSprite: theme.adminSprite || DEFAULT_ADMIN_SPRITE,
-      bossSprites: Object.fromEntries(themeBossStyles(theme).map(style => [style.id, style.sprite])) };
+    theme = withDefaultArtwork(theme);
     themeContentValid(theme, challenges);
   }
   const paths = new Set([
@@ -240,16 +246,17 @@ export async function exportPack(kind, state, store, readBase) {
   return new Response(archive, {
     headers: {
       "Content-Type": "application/zip",
+      "Content-Length": String(archive.byteLength),
       "Content-Disposition": `attachment; filename="quest-${kind}.zip"`,
       "Cache-Control": "no-store",
     },
   });
 }
-async function unpack(file, kind) {
+export async function openArchive(file, kind) {
   const limit = packLimits[kind];
   if (file.size > limit) throw Error(`The ${kind} ZIP must be at most ${limit / 1048576} MB.`);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const filename = kind === "game" ? "game.json" : kind + ".yaml";
+  const filename = kind === "backup" ? "backup.json" : kind === "game" ? "game.json" : kind + ".yaml";
   let size = 0;
   const names = new Set();
   // A large theme only needs its manifest in memory until we stage its referenced assets.
@@ -257,7 +264,7 @@ async function unpack(file, kind) {
     filter: (f) => {
       if (
         names.size >= entryLimits[kind] ||
-        names.has(f.name) ||
+        names.has(f.name) || f.name.startsWith("/") || /[\\\0]/.test(f.name) ||
         f.name.split("/").includes("..") ||
         f.name.includes("//")
       )
@@ -265,9 +272,10 @@ async function unpack(file, kind) {
       names.add(f.name);
       size += f.originalSize;
       if (size > limit) throw Error(`Expanded ${kind} ZIP exceeds ${limit / 1048576} MB.`);
-      checkEntrySize(kind, f.name, f.originalSize);
+      if (kind !== "backup") checkEntrySize(kind, f.name, f.originalSize);
       if (![0, 8].includes(f.compression) || (f.compression === 0 && f.size !== f.originalSize))
         throw Error("Invalid ZIP compression or entry size.");
+      if (kind === "backup") return f.name === filename;
       if (
         f.name === "assets/" ||
         /^assets\/(?:[a-zA-Z0-9_.-]+\/)+$/.test(f.name) ||
@@ -283,11 +291,22 @@ async function unpack(file, kind) {
       return f.name === filename;
     },
   });
+  if (kind === "backup" && !entries[filename]) throw Error("Missing backup.json. Select the original full backup ZIP.");
   if (!entries[filename])
     throw Error(
       `This is not a ${kind} pack. Expected ${filename} and assets/.`,
     );
-  const source = strFromU8(entries[filename]);
+  return {
+    source: strFromU8(entries[filename]),
+    names,
+    read(name) {
+      if (!names.has(name)) return null;
+      return unzipSync(bytes, { filter: entry => entry.name === name })[name];
+    },
+  };
+}
+async function unpack(file, kind) {
+  const {source, names, read} = await openArchive(file, kind);
   const raw = kind === "game" ? JSON.parse(source) : parse(source);
   let value;
   if (kind === "game") {
@@ -320,10 +339,8 @@ async function unpack(file, kind) {
   return {
     value,
     files: kind === "game" ? raw.files : null,
-    read(name) {
-      if (!names.has(name)) return null;
-      return unzipSync(bytes, { filter: entry => entry.name === name })[name];
-    },
+    portable: kind === "game",
+    read,
   };
 }
 export function assertAsset(bytes, ext) {
@@ -349,7 +366,15 @@ export function assertAsset(bytes, ext) {
   if (["txt", "csv"].includes(ext))
     new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
-async function stage(pack, kind, store, rewrite = new Map()) {
+export async function stageStoredUpload(key, bytes, store) {
+  if (!bytes || !assetKeyPattern.test(key) || await sha256(bytes) !== key.split(".")[0])
+    throw Error("An archived upload is missing or failed checksum verification.");
+  const ext = key.split(".")[1];
+  assertAsset(bytes, ext);
+  if (!store) throw Error("Asset storage is unavailable.");
+  await store.put(key, bytes, assetTypes[ext]);
+}
+export async function stage(pack, kind, store, rewrite = new Map()) {
   const { paths, inline } = kind === "theme"
     ? { paths: themeAssetPaths(pack.value) }
     : contentAssets(pack.value);
@@ -368,8 +393,9 @@ async function stage(pack, kind, store, rewrite = new Map()) {
     assertAsset(bytes, ext);
     if (!store) throw Error("Asset storage is unavailable.");
     const digest = await sha256(bytes), key = digest + "." + ext;
-    if (pack.files && (pack.files[path] !== digest || (path.startsWith("/api/assets/") && path !== "/api/assets/" + key)))
-      throw Error(`The file ${path} does not match the game ZIP checksum.`);
+    if ((pack.files && pack.files[path] !== digest) ||
+        (pack.portable && path.startsWith("/api/assets/") && path !== "/api/assets/" + key))
+      throw Error(`The file ${path} does not match the ZIP checksum.`);
     // Uploaded Markdown URLs stay intact, so the content must match their keys.
     if (inline?.has(path) && path !== "/api/assets/" + key)
       throw Error(`File does not match its Markdown upload URL: ${path}`);
@@ -383,11 +409,11 @@ async function stage(pack, kind, store, rewrite = new Map()) {
     const clips = new Map();
     for (const clip of mapped.sounds.clips) {
       if (!clips.has(clip.src) || clip.source === "upload")
-        clips.set(clip.src, pack.files ? clip : { ...clip, source: "theme" });
+        clips.set(clip.src, pack.portable ? clip : { ...clip, source: "theme" });
     }
     return {
       ...mapped,
-      media: pack.files ? mapped.media : mapped.media.map(item => ({ ...item, source: "theme" })),
+      media: pack.portable ? mapped.media : mapped.media.map(item => ({ ...item, source: "theme" })),
       sounds: { ...mapped.sounds, clips: [...clips.values()] },
     };
   }
@@ -401,25 +427,21 @@ async function stage(pack, kind, store, rewrite = new Map()) {
     downloads: c.downloads.map((d) => ({
       ...d,
       url: rewrite.get(d.url) || d.url,
-      ...(rewrite.has(d.url) && !d.filename && (!pack.files || rewrite.get(d.url) !== d.url)
+      ...(rewrite.has(d.url) && !d.filename && (!pack.portable || rewrite.get(d.url) !== d.url)
         ? { filename: d.url.split("/").pop() }
         : {}),
     })),
   }));
 }
-export async function importPacks(
-  req,
-  { db, config, theme, themeRevision, challenges, contentRevision, store, preservePlacements = false },
-  kind,
-) {
+export async function readImportForm(req, {themeRevision, contentRevision}, limit) {
   if (!req.body) throw Error("Select a ZIP pack.");
-  const limitError = () => Error(`Import request exceeds ${PACK_IMPORT_REQUEST_LIMIT / 1048576} MB.`);
-  if (Number(req.headers.get("content-length")) > PACK_IMPORT_REQUEST_LIMIT) throw limitError();
+  const limitError = () => Error(`Import request exceeds ${limit / 1048576} MB.`);
+  if (Number(req.headers.get("content-length")) > limit) throw limitError();
   let length = 0;
   const body = req.body.pipeThrough(new TransformStream({
     transform(chunk, controller) {
       length += chunk.length;
-      if (length > PACK_IMPORT_REQUEST_LIMIT) throw limitError();
+      if (length > limit) throw limitError();
       controller.enqueue(chunk);
     },
   }));
@@ -429,23 +451,37 @@ export async function importPacks(
   if (!file || typeof file.arrayBuffer !== "function")
     throw Error("Select a ZIP pack.");
   if (
+    !form.has("themeRevision") || !form.has("contentRevision") ||
     Number(form.get("themeRevision")) !== themeRevision ||
     Number(form.get("contentRevision")) !== contentRevision
   )
     throw Error(
       "The theme or challenges changed. Refresh this page before importing.",
     );
-  const game = kind === "game";
-  if (game && paired) throw Error("A game ZIP already includes its challenges.");
+  return {form, file, paired};
+}
+export async function importPacks(req, context, kind) {
+  const {form, file, paired} = await readImportForm(req, context, PACK_IMPORT_REQUEST_LIMIT);
+  const selection = kind === "game" ? form.get("selection") ?? "game" : kind;
+  if (!["game", "content", "theme"].includes(selection)) throw Error("Choose a world or challenges.");
+  if (paired && kind !== "theme") throw Error("Only theme packs accept a matching challenge ZIP.");
   const pack = await unpack(file, kind);
-  const primary = game ? {...pack, value:pack.value.theme} : pack;
-  const secondary = game ? {...pack, value:pack.value.challenges}
-    : paired && typeof paired.arrayBuffer === "function" && paired.size
-      ? await unpack(paired, "content") : null;
-  const replacesTheme = kind !== "content";
+  const matching = paired && typeof paired.arrayBuffer === "function" && paired.size
+    ? await unpack(paired, "content") : null;
+  return applyPack(context, form, pack, selection, matching);
+}
+export async function applyPack(
+  {db, theme, config, challenges, themeRevision, contentRevision, store, preservePlacements = false},
+  form, pack, selection, matching = null,
+) {
+  const game = selection === "game";
+  const replacesTheme = selection !== "content";
+  const primary = pack.portable
+    ? {...pack, value: replacesTheme ? pack.value.theme : pack.value.challenges} : pack;
+  const secondary = game ? {...pack, value:pack.value.challenges} : matching;
   const nextTheme = replacesTheme ? primary.value : theme,
     nextContent =
-      kind === "content" ? primary.value : secondary?.value || challenges;
+      !replacesTheme ? primary.value : secondary?.value || challenges;
   validateProgressionDependencies(nextContent, nextTheme.world.entities || []);
   const placement = planChallengePlacement(nextTheme, nextContent);
   if ((game || preservePlacements) && (placement.moved.length || placement.excluded.length))
@@ -472,7 +508,7 @@ export async function importPacks(
         kept: placement.challenges.length,
       },
     };
-  if (kind === "content") primary.value = placement.challenges;
+  if (!replacesTheme) primary.value = placement.challenges;
   else if (secondary) secondary.value = placement.challenges;
   themeContentValid(nextTheme, placement.challenges);
   // Immutable assets are written first. A failed import leaves the active theme/content unchanged.
@@ -480,7 +516,7 @@ export async function importPacks(
   const appliedTheme =
       replacesTheme ? await stage(primary, "theme", store, shared) : null,
     appliedContent =
-      kind === "content"
+      !replacesTheme
         ? await stage(primary, "content", store)
         : secondary
           ? await stage(secondary, "content", store, shared)

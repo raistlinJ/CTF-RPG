@@ -1,6 +1,6 @@
 # Reusable themes and challenge content
 
-Open **Manage → Import & backup → Theme, content & backups** (`/admin/data`) as an administrator. All imports and exports require administrator authorization on the server. Student access to the game does not grant pack-management access.
+Open **Manage → Import & backup** (`/admin/data`) as an administrator. All imports and exports require administrator authorization on the server. Student access to the game does not grant pack-management access.
 
 ## What each pack contains
 
@@ -15,8 +15,8 @@ Content ZIPs contain accepted answers and locked hints: keep them private. Theme
 
 ## Copy a game in one ZIP
 
-1. Save edits and open **Manage → Import & backup → Copy a game**. Choose **Export game ZIP**. Keep the file private because it contains answers and hints.
-2. On the destination, open the same page and choose the ZIP under **Import a game**. Review the replacement and apply it. Back up the destination first if you need to undo the change.
+1. Save edits and open **Manage → Import & backup → Export**. Keep **World & media** and **Challenges & files** selected and choose **Download game ZIP**. Keep the file private because it contains answers and hints.
+2. On the destination, open the same page and choose the ZIP under **Import**. Review the replacement and apply it. Back up the destination first if you need to undo the change.
 3. The server checks both catalogs, file checksums, and challenge placements before activating the copy. Missing files, invalid placements, or incompatible existing player appearances stop the import. Both catalogs change together. Uploaded images and sounds retain their Media Library ownership.
 
 The game ZIP contains `game.json` and an `assets/` directory. The manifest records each file’s SHA-256 checksum. The archive allows 520 MB compressed and expanded, 1,274 entries, 8 MB per image or manifest, 5 MB per MIDI track, and 4 MB per other file. Files linked in question and hint Markdown with paths such as `/downloads/worksheet.pdf` move into the destination’s local storage. External HTTPS URLs remain links. Files on separate student machines stay on those machines.
@@ -26,7 +26,7 @@ Use a [full backup](BACKUPS.md#full-export) for an entire server, including acco
 ## Export and reuse
 
 1. Export the theme and/or content ZIP from the admin page.
-2. Import the theme on another installation of this application. If its map IDs or geometry differ from the currently loaded challenges, also select its matching content ZIP in **Matching content ZIP**.
+2. Import the theme on another installation of this application. If its map IDs or geometry differ from the currently loaded challenges, select both ZIPs together in **Import**.
 3. Confirm the replacement. Paired files are validated together and committed together. Invalid packs leave the current theme and challenges active.
 4. Reload the game and challenge editor. Existing students retain their accounts, teams, and earned points.
 

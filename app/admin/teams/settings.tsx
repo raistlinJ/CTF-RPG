@@ -1,5 +1,6 @@
 "use client";
 import AdminHeader from "../admin-header";
+import FullBackupButton from "../full-backup-button";
 import TeamsNav from "./teams-nav";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -138,9 +139,7 @@ export default function TeamSettings({ section }: { section: "configuration" | "
             <h1>{section === "configuration" ? "Team size" : "Players & messages"}</h1>
           </div>
           {allowed && (
-            <a className="secondary-button" href="/api/admin/backup">
-              Full backup
-            </a>
+            <FullBackupButton />
           )}
         </div>
         {error && <p role="alert">{error}</p>}

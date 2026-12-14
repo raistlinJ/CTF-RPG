@@ -1,9 +1,10 @@
 "use client";
 import AdminHeader from "../admin-header";
-import { THEME_PACK_LIMIT, CONTENT_PACK_LIMIT, GAME_PACK_LIMIT } from "@/lib/pack-limits.mjs";
+import FullBackupButton from "../full-backup-button";
+import ImportButton, { type ImportPlan } from "../data/import-button";
+import { Progress } from "@/components/ui/progress";
 import { useCallback, useEffect, useState } from "react";
 import ThemeNav from "./theme-nav";
-import DataNav from "../data-nav";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -14,7 +15,6 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-type PackKind = "theme" | "content" | "game";
 type State = {
   theme: {
     title: string;
@@ -24,6 +24,7 @@ type State = {
   themeRevision: number;
   contentRevision: number;
   challengeCount: number;
+  canRestore: boolean;
   presets: {
     id: string;
     title: string;
@@ -47,13 +48,9 @@ type Placement = {
 };
 export default function PacksAdmin({ section = "import-export" }: { section?: "import-export" | "library" }) {
   const [state, setState] = useState<State | null>(null),
-    [game, setGame] = useState<File | null>(null),
-    [includeStored, setIncludeStored] = useState(false),
-    [theme, setTheme] = useState<File | null>(null),
-    [content, setContent] = useState<File | null>(null),
-    [paired, setPaired] = useState<File | null>(null),
-    [fileInputKey, setFileInputKey] = useState(0),
-    [pending, setPending] = useState<PackKind | null>(null),
+    [pending, setPending] = useState<ImportPlan | null>(null),
+    [confirmation, setConfirmation] = useState(""),
+    [restored, setRestored] = useState(false),
     [overflow, setOverflow] = useState<Placement | null>(null),
     [result, setResult] = useState<Placement | null>(null),
     [preparingPreset, setPreparingPreset] = useState<string | null>(null),
@@ -78,25 +75,32 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
     setError("");
     setMessage("");
     const form = new FormData();
-    const file = {game, theme, content}[pending];
-    if (!file) { setBusy(false); return; }
-    form.set("file", file);
-    if (pending === "theme" && paired) form.set("content", paired);
+    form.set("file", pending.file);
+    form.set("selection", pending.selection);
+    if (pending.selection === "full") form.set("confirm", confirmation);
+    if (pending.paired) form.set("content", pending.paired);
     if (dropOverflow) form.set("dropOverflow", "true");
     form.set("themeRevision", String(state.themeRevision));
     form.set("contentRevision", String(state.contentRevision));
     let awaitingDecision = false;
     try {
-      const r = await fetch("/api/admin/packs?kind=" + pending, {
+      const r = await fetch(pending.kind === "backup" ? "/api/admin/backup" : "/api/admin/packs?kind=" + pending.kind, {
           method: "POST",
           body: form,
         }),
-        d = (await r.json()) as {
+        d = (await r.json().catch(() => {
+          throw Error(r.status === 413 ? "This ZIP exceeds the upload limit on this server." : "The server did not confirm the import. Refresh to check the current game.");
+        })) as {
           error?: string;
           needsDecision?: boolean;
+          restored?: boolean;
           placement?: Placement;
         };
       if (!r.ok) throw Error(d.error || "Could not import pack.");
+      if (d.restored) {
+        setRestored(true);
+        return;
+      }
       if (d.needsDecision && d.placement) {
         awaitingDecision = true;
         setOverflow(d.placement);
@@ -105,11 +109,6 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
       setResult(d.placement || null);
       setOverflow(null);
       await load();
-      setGame(null);
-      setTheme(null);
-      setContent(null);
-      setPaired(null);
-      setFileInputKey((key) => key + 1);
       setMessage(
         "Import complete. Reload the game and map editor to use the updated packs.",
       );
@@ -118,6 +117,7 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
     } finally {
       setBusy(false);
       if (!awaitingDecision) {
+        setConfirmation("");
         setPending(null);
         setOverflow(null);
       }
@@ -135,16 +135,15 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
         const d = (await r.json()) as { error?: string };
         throw Error(d.error || "Could not load theme.");
       }
-      setTheme(
-        new File([await r.blob()], id + ".zip", { type: "application/zip" }),
-      );
+      const file = new File([await r.blob()], id + ".zip", { type: "application/zip" });
+      let paired;
       if (demo) {
         const contentResponse = await fetch("/api/admin/packs?kind=content&preset=" + encodeURIComponent(id));
         if (!contentResponse.ok) throw Error("Could not load matching challenges.");
-        setPaired(new File([await contentResponse.blob()], id + "-demo-content.zip", {type:"application/zip"}));
-      } else setPaired(null);
+        paired = new File([await contentResponse.blob()], id + "-demo-content.zip", {type:"application/zip"});
+      }
       setOverflow(null);
-      setPending("theme");
+      setPending({kind:"theme", file, paired, selection:paired ? "game" : "theme"});
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -152,31 +151,20 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
       setBusy(false);
     }
   }
-  function choose(input: HTMLInputElement, set: (f: File | null) => void, kind: PackKind) {
-    const file = input.files?.[0];
-    const limit = {theme: THEME_PACK_LIMIT, content: CONTENT_PACK_LIMIT, game: GAME_PACK_LIMIT}[kind];
-    setError("");
-    if (file && file.size > limit) {
-      input.value = "";
-      set(null);
-      setError(`The ${kind} ZIP must be at most ${limit / 1048576} MB.`);
-    } else set(file || null);
-  }
+  const full = pending?.selection === "full";
   return (
     <main className="admin-studio">
       <AdminHeader active={section === "library" ? "theme" : "data"} />
       <section className="admin-workspace">
-        {section === "library" ? <ThemeNav active="library" /> : <DataNav active="packs" />}
+        {section === "library" && <ThemeNav active="library" />}
         <div className="roster-heading">
           <div>
             <span className="eyebrow">ADMIN STUDIO</span>
             <h1>{section === "library" ? "Theme library" : "Import & backup"}</h1>
-            <p>{section === "library" ? "Choose a ready-made world for your challenges." : "Save the whole game, import a new world or challenge set, or export reusable packs."}</p>
+            <p>{section === "library" ? "Choose a ready-made world for your challenges." : "Choose what to import or export, from individual packs to a full backup."}</p>
           </div>
           {state && section === "library" && (
-            <a className="secondary-button" href="/api/admin/backup">
-              Full backup
-            </a>
+            <FullBackupButton />
           )}
         </div>
         {error && (
@@ -211,7 +199,12 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
               </details>
             </section>
           )}
-        {loading ? (
+        {restored ? (
+          <section className="transfer-panel" role="status">
+            <div><h2>Full backup restored</h2><p>Everyone has been signed out. Use your current administrator password to sign back in.</p></div>
+            <a className="primary" href="/admin">Sign in again</a>
+          </section>
+        ) : loading ? (
           <p>Loading packs…</p>
         ) : !state ? (
           <a href="/admin">Sign in as an admin</a>
@@ -266,109 +259,17 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
                 </div>
               </section>
             ))}
-            {section === "import-export" && <div className="pack-page">
-              <section className="pack-backup" aria-labelledby="full-backup-title">
-                <div>
-                  <span className="eyebrow">SAVE EVERYTHING</span>
-                  <h2 id="full-backup-title">Full backup</h2>
-                  <p>Save the game, theme, challenges, all saved media and attachments, accounts, teams, and student progress in one ZIP. Restore instructions are included.</p>
-                  <small>Keep this ZIP private. It contains account records, accepted answers, and student data.</small>
-                  <label className="backup-extra-files">
-                    <input type="checkbox" checked={includeStored} onChange={e => setIncludeStored(e.target.checked)} />
-                    Include older files still in storage, even those removed from the game
-                  </label>
-                </div>
-                <a className="secondary-button" href={includeStored ? "/api/admin/backup?includeStored=true" : "/api/admin/backup"}>Download full backup ZIP</a>
-              </section>
-
-              <section className="pack-section" aria-labelledby="copy-game-title">
-                <div className="pack-section-heading">
-                  <h2 id="copy-game-title">Copy a game</h2>
-                  <p>Move the world, challenges, and local files together. Keep the ZIP private because it includes answers and hints. Use a full backup to move accounts, settings, and progress too.</p>
-                </div>
-                <div className="pack-grid">
-                  <section className="admin-editor pack-card">
-                    <h3>Export this game</h3>
-                    <p>{state.theme.title} · {state.theme.world.maps.length} maps · {state.challengeCount} challenges</p>
-                    <p>Includes characters, artwork, music, sound effects, unused library media, cutscenes, and challenge files. External links still need their original hosts.</p>
-                    <a className="secondary-button" href="/api/admin/packs?kind=game">Export game ZIP</a>
-                  </section>
-                  <section className="admin-editor pack-card">
-                    <h3>Import a game</h3>
-                    <label className="pack-file-label">
-                      Game ZIP
-                      <input key={`game-${fileInputKey}`} type="file" accept=".zip,application/zip" onChange={e => choose(e.currentTarget, setGame, "game")} />
-                    </label>
-                    <p className="pack-impact">Replaces the world and all challenges together. Existing accounts, teams, and progress stay saved.</p>
-                    <button className="primary" disabled={busy || !game} onClick={() => setPending("game")}>Review game import</button>
-                  </section>
-                </div>
-              </section>
-
-              <section className="pack-section" aria-labelledby="import-packs-title">
-                <div className="pack-section-heading">
-                  <h2 id="import-packs-title">Import separate packs</h2>
-                  <p>Select a ZIP, then review what will change before applying it. Export the current pack first if you may need it again.</p>
-                </div>
-                <div className="pack-grid">
-                  <section className="admin-editor pack-card" aria-labelledby="import-theme-title">
-                    <span className="eyebrow">WORLD &amp; APPEARANCES</span>
-                    <h3 id="import-theme-title">Import a theme</h3>
-                    <p>Replaces maps, entrances, characters, artwork, and music. Current world: <strong>{state.theme.title}</strong> ({state.theme.world.maps.length} maps, {state.theme.characters.length} characters).</p>
-                    <label className="pack-file-label">
-                      Theme ZIP
-                      <input key={`theme-${fileInputKey}`} type="file" accept=".zip,application/zip" onChange={(e) => choose(e.currentTarget, setTheme, "theme")} />
-                    </label>
-                    <label className="pack-file-label">
-                      <span>Matching challenge ZIP <small>(optional)</small></span>
-                      <input key={`paired-${fileInputKey}`} type="file" accept=".zip,application/zip" onChange={(e) => choose(e.currentTarget, setPaired, "content")} />
-                    </label>
-                    <p className="pack-impact">{paired ? "The matching ZIP will also replace the challenge collection in the same import." : "Without a matching ZIP, the current challenges stay. Their locations may move to fit the new maps."} Accounts, teams, and recorded progress stay saved.</p>
-                    <button className="primary" disabled={busy || !theme} onClick={() => setPending("theme")}>Review theme import</button>
-                  </section>
-                  <section className="admin-editor pack-card" aria-labelledby="import-content-title">
-                    <span className="eyebrow">QUESTIONS &amp; FILES</span>
-                    <h3 id="import-content-title">Import challenges</h3>
-                    <p>Replaces the current {state.challengeCount} challenges, including text, answers, points, hints, locations, and downloadable files. The world stays as it is.</p>
-                    <label className="pack-file-label">
-                      Challenge content ZIP
-                      <input key={`content-${fileInputKey}`} type="file" accept=".zip,application/zip" onChange={(e) => choose(e.currentTarget, setContent, "content")} />
-                    </label>
-                    <p className="pack-impact">Accounts, teams, and recorded progress stay saved. Use new challenge and hint IDs for a new activity so previous awards and hint purchases remain distinct.</p>
-                    <button className="primary" disabled={busy || !content} onClick={() => setPending("content")}>Review challenge import</button>
-                  </section>
-                </div>
-                <details className="pack-details">
-                  <summary>What happens if challenges do not fit on a map?</summary>
-                  <p>Overlapping or invalid locations move to the nearest free, reachable tile. If there is no room, you can cancel or explicitly exclude the challenges that do not fit.</p>
-                </details>
-              </section>
-
-              <section className="pack-section" aria-labelledby="export-packs-title">
-                <div className="pack-section-heading">
-                  <h2 id="export-packs-title">Export reusable packs</h2>
-                  <p>These ZIPs are for moving a world or challenge set between games. They exclude accounts, teams, and scores.</p>
-                </div>
-                <div className="pack-export-grid">
-                  <div className="pack-export-item">
-                    <div>
-                      <h3>Current theme</h3>
-                      <p>{state.theme.title} · {state.theme.world.maps.length} maps · {state.theme.characters.length} characters</p>
-                      <p>Includes artwork, music, and sound effects, even unassigned files in the Media Library.</p>
-                    </div>
-                    <a className="secondary-button" href="/api/admin/packs?kind=theme">Export theme ZIP</a>
-                  </div>
-                  <div className="pack-export-item">
-                    <div>
-                      <h3>Current challenges</h3>
-                      <p>{state.challengeCount} challenges with answers, hints, local downloads, cutscenes, and uploads linked in questions or hints.</p>
-                    </div>
-                    <a className="secondary-button" href="/api/admin/packs?kind=content">Export content ZIP</a>
-                  </div>
-                </div>
-                <p className="pack-note">Save changes before exporting. External HTTPS links still depend on their original hosts.</p>
-              </section>
-            </div>}
+            {section === "import-export" && <section className="transfer-panel">
+              <div>
+                <span className="eyebrow">CURRENT GAME</span>
+                <h2>{state.theme.title}</h2>
+                <p>{state.theme.world.maps.length} maps · {state.theme.characters.length} characters · {state.challengeCount} challenges</p>
+              </div>
+              <div className="admin-actions">
+                <ImportButton canRestore={state.canRestore} review={setPending} />
+                <FullBackupButton choose />
+              </div>
+            </section>}
           </>
         )}
       </section>
@@ -376,6 +277,7 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
         open={!!pending}
         onOpenChange={(open) => {
           if (!open && !busy) {
+            setConfirmation("");
             setPending(null);
             setOverflow(null);
           }
@@ -393,19 +295,22 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
             <AlertDialogTitle>
               {overflow
                 ? "Not every challenge fits"
-                : pending === "game" ? "Replace the current world and challenges?"
-                : pending === "theme" ? "Apply theme import?" : "Apply challenge import?"}
+                : full ? "Restore full backup?"
+                : pending?.selection === "game" ? "Replace the world and challenges?"
+                : pending?.selection === "theme" ? "Replace the world and media?" : "Replace the challenges?"}
             </AlertDialogTitle>
-            <AlertDialogDescription>
+            <AlertDialogDescription className="break-words">
               {overflow
-                ? `${overflow.kept} challenges fit; ${overflow.excluded.length} have no available reachable tile. Nothing has changed yet. Cancel to choose a larger theme or adjust your content, or explicitly import only the challenges that fit. Existing accounts, responses, and points stay saved. Keep your original content pack or export the current content before excluding questions.`
-                : pending === "game"
-                  ? `Import ${game?.name} with its media, files, and original challenge locations. This replaces both active packs. Current accounts, teams, settings, and progress stay saved. Download a full backup first if you want to undo this change.`
-                : pending === "theme"
-                  ? `Theme: ${theme?.name || "selected theme"}. This replaces the active world, characters, sprites, and music. ${paired ? `Matching challenges: ${paired.name}. This also replaces the active challenge collection.` : "The current challenges stay and may move to fit the new maps."} Accounts, teams, and recorded progress stay saved.`
-                  : `Challenge content: ${content?.name || "selected content"}. This replaces the active challenge collection. The current world, accounts, teams, and recorded progress stay saved.`}
+                ? `${overflow.kept} challenges fit and ${overflow.excluded.length} have no reachable tile. Nothing has changed yet. Cancel to adjust your selection or import only the challenges that fit.`
+                : full
+                  ? `Restoring ${pending?.file.name} replaces the world, challenges, accounts, teams, messages, settings and progress. Everyone will be signed out. Your administrator login and installed application stay in place. Save a backup first if you need to undo this.`
+                  : `Import ${pending?.file.name}${pending?.paired ? " and " + pending.paired.name : ""}. ${pending?.selection === "theme" ? "Current challenges may move to fit the new maps." : pending?.selection === "content" ? "The current world stays in place." : "Both the current world and challenges will be replaced."} Accounts, teams and recorded progress stay saved.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {full && <label className="transfer-file">Type RESTORE to confirm replacement
+            <input autoComplete="off" disabled={busy} value={confirmation} onChange={e => setConfirmation(e.target.value)} />
+          </label>}
+          {busy && <Progress className="backup-progress" value={null} aria-label="Importing ZIP" />}
           {overflow && (
             <div className="max-h-48 overflow-y-auto">
               <p>Questions that would be excluded:</p>
@@ -434,7 +339,7 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
                 height: "auto",
                 whiteSpace: "normal",
               }}
-              disabled={busy}
+              disabled={busy || (full && confirmation !== "RESTORE")}
               onClick={(e) => {
                 e.preventDefault();
                 void apply(!!overflow);
@@ -444,7 +349,7 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
                 ? "Importing…"
                 : overflow
                   ? `Import ${overflow.kept} and exclude ${overflow.excluded.length}`
-                  : "Apply import"}
+                  : full ? "Restore full backup" : "Apply import"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

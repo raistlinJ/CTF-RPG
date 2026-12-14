@@ -25,7 +25,9 @@ The user list never exposes passwords or hashes. Leaving the password field empt
 
 ## Full export
 
-Use **Full backup** in either admin screen. `/api/admin/backup` is admin-only and downloads a ZIP containing:
+In **Manage → Import & backup → Export**, check **Accounts & progress** and choose **Download full backup**. This includes the world and challenges automatically. The **Full backup** shortcuts in Users and Teams also download this ZIP. The progress dialog shows elapsed time during preparation and download progress when the size is available.
+
+The admin endpoint `/api/admin/backup` includes the following items in the ZIP.
 
 - Application source, the ready-built standalone frontend, Node server, dependency lockfile, and hosting instructions.
 - All local public assets included in the hosted build; on your own server, current files in `public/` are also collected at export time. This covers sprites, MIDI audio, and local challenge downloads.
@@ -36,11 +38,21 @@ Use **Full backup** in either admin screen. `/api/admin/backup` is admin-only an
 - Awarded scores/completions, purchased hints with their recorded point and item costs, earned inventory, unlocked transports, cutscene playback history, entity activations, and team point gifts with comments.
 - `backup.json`, the restore program, and a short `RESTORE.md` guide.
 
-Select **Include older files still in storage** to archive every stored upload, including files removed from the current game or left by earlier imports. This option can include sensitive retired material. The default includes the active game and its complete Media Library. Both choices include the local public assets.
+Select **Include older uploads removed from the game** to archive every stored upload, including files removed from the current game or left by earlier imports. This option can include sensitive retired material. The default includes the active game and its complete Media Library. Both choices include the local public assets.
 
 Existing passwords work after restore. Plaintext account passwords are converted to salted hashes; raw account passwords and active login sessions are not exported. External file URLs are preserved as links and remain dependent on their external hosts. The export removes the original Sites project ID, so recreating it does not point at the original site's deployment. Environment secrets, machine-specific settings, and installed `node_modules` are excluded; use the supplied lockfile to install dependencies.
 
 Keep backups private because account hashes, student records, accepted flags, and hint text are sensitive. **Export YAML only** saves challenge definitions and file URLs. A full backup can expand to 640 MB. The exporter rejects oversized backups. Compression uses [fflate](https://github.com/101arrowz/fflate).
+
+## Restore in the browser
+
+1. Save a backup of the destination first. Sign in as its protected administrator and open **Manage → Import & backup → Import**.
+2. Select the complete ZIP without extracting it. For a full restore, check **Accounts & progress**. The world, challenges and local files are selected automatically.
+3. Choose **Review import**, type `RESTORE` and choose **Restore full backup**. This replaces game data, including accounts, teams, settings, messages and progress. Everyone must sign in again. Your local administrator login remains usable with its current password.
+
+Leave **Accounts & progress** unchecked to import just the selected world or challenges and keep the existing roster and scores. The server validates the ZIP and required files before switching the active data. A full restore also copies archived older uploads when present. Existing unrelated files remain in storage.
+
+Browser restore leaves the installed code, public directory and deployment configuration in place. It copies referenced media to game storage. If the local administrator name belongs to a disabled, deleted or student account in the backup, restore on a separate server. Use the following procedure to recreate the included application version or when browser uploads exceed hosting limits.
 
 ## Recreate on a fresh server
 
