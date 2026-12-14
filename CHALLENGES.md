@@ -144,6 +144,8 @@ Local downloads are public assets, accessible by URL without a game login. They 
 
 Challenge instructions and hint text support Markdown. In Challenge studio, click **Preview challenge text** to open a modal showing your current draft, or expand **Preview hint text** to see a hint's formatting before saving. The source is kept unchanged in YAML, content packs, and backups.
 
+To include an uploaded image or file, use its local `/api/assets/…` URL in a Markdown image or link. Save the challenge, then choose **Export ZIP with files**. Content ZIPs and full backups include these uploads even if they are absent from the downloads list. **Export YAML only** keeps the URLs. HTTPS links still depend on the original host.
+
 ````yaml
 text: |
   ## Inspect the binary

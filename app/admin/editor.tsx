@@ -522,11 +522,18 @@ export default function Admin() {
                   Import CTFd
                 </a>
                 <a
+                  href="/api/admin/packs?kind=content"
+                  className="secondary-button"
+                >
+                  <Download size={17} />
+                  Export ZIP with files
+                </a>
+                <a
                   href="/api/admin/challenges?format=yaml"
                   className="secondary-button"
                 >
                   <Download size={17} />
-                  Export YAML
+                  Export YAML only
                 </a>
                 <ChallengeVisibilityControls />
               </div>

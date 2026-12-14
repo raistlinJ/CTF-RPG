@@ -34,7 +34,7 @@ Use a valid player `hero` ID from `GET /api/config` if supplying a character on 
 | GET, POST | `/api/admin/challenges` | Read/edit challenges, move them and set bulk visibility. |
 | GET, POST | `/api/admin/challenge-dependencies` | Read/edit progression dependencies. |
 | GET, POST | `/api/admin/registration` | Configure self-registration. |
-| GET, POST | `/api/admin/packs` | Read, export and import themes/content. |
+| GET, POST | `/api/admin/packs` | Read the active catalogs or transfer ZIPs with `?kind=game`, `?kind=theme` or `?kind=content`. Game imports require a single file and both current revisions. |
 | POST | `/api/admin/challenge-files?name=FILE` | Upload a raw file body (up to 4 MB); returns `name`, `filename`, `url`, and `size` for the challenge download list. Save the challenge separately. |
 | POST | `/api/admin/ctfd-import` | Preview/apply a multipart CTFd import, with explicit skipped-file decisions. |
 | POST | `/api/admin/maps` | Edit ground, spawns, entities and transports. |
@@ -45,7 +45,7 @@ Use a valid player `hero` ID from `GET /api/config` if supplying a character on 
 | GET, POST | `/api/admin/submissions` | Read submissions and apply selected deletion. |
 | GET, POST | `/api/admin/review` | Read and grade instructor-graded answers. |
 | GET, POST | `/api/admin/notifications` | Read/send notifications, delete one, or clear notification history. |
-| GET | `/api/admin/backup` | Download the complete recreation ZIP. |
+| GET | `/api/admin/backup` | Download the complete recreation ZIP. Add `?includeStored=true` to include older uploads still in storage. |
 | GET | `/api/scoreboard` | Read rankings with the account's configured permissions. |
 | GET | `/api/chat-conversations` | Conversation previews and per-conversation unread counts. |
 | GET, POST | `/api/team-social` | Team directory, chat history and sending messages or emojis. |

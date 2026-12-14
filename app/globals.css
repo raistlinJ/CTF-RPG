@@ -2177,6 +2177,18 @@ input::placeholder {
   color: #c7dcd4;
   line-height: 1.5;
 }
+.pack-backup .backup-extra-files {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin-top: 14px;
+  font-size: 14px;
+}
+.pack-backup .backup-extra-files input {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
 .pack-section {
   display: grid;
   gap: 18px;

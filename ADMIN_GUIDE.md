@@ -39,7 +39,7 @@ Save makes the definition available through the game API immediately. Students s
 
 `content/challenges.yaml` supplies the starting set. Before any admin save, restarting with an edited YAML file changes that starting set as before. **After the first admin save, the database-backed set becomes authoritative**, including across restarts and hosted publications. Editing the baseline YAML alone no longer replaces the saved admin set.
 
-Use **Export YAML** to download the current complete definitions, including accepted flags and hint text. Export is admin-only; treat the file as teacher material and keep it out of `public/`. It uses the same format documented in [CHALLENGES.md](CHALLENGES.md), so it can be used as the starting YAML for a fresh installation. Existing installations keep their saved database set; copying an export into the baseline does not overwrite that database.
+Use **Export ZIP with files** to move saved challenges with local downloads, cutscenes, and uploads linked in questions and hints. Use **Export YAML only** for definitions and file URLs. Both exports include accepted flags and hint text. Keep them private and outside `public/`. The YAML uses the format documented in [CHALLENGES.md](CHALLENGES.md) and can supply the starting set for a fresh installation. Existing installations keep their saved database set.
 
 Challenge edits, student progress, and hint purchases live in the same persistent SQLite/D1 database. Include the database in your backups. Self-hosting adds `challenge_catalog` automatically on startup. The Cloudflare preview needs `drizzle/0002_melodic_stephen_strange.sql` applied once; hosted publication applies that migration automatically. See [SELF_HOSTING.md](SELF_HOSTING.md) for restart and backup instructions.
 
@@ -66,6 +66,8 @@ Full backups include teams, team password hashes, memberships, and the saved siz
 The admin-only `POST /api/admin/teams` bulk API accepts `{action, teams: [{id, revision}]}` with `action` set to `mute`, `unmute`, `disable`, `enable` or `delete` (1–1,000 unique teams). Read current revisions from `GET /api/admin/teams`; successful writes return `updated` and the current team list, and stale selections return HTTP 409. Writes require the existing session and same-origin checks.
 
 ## Theme and content packs
+
+For a playable copy, use **Manage → Import & backup → Copy a game**. Choose **Export game ZIP**, then select it under **Import a game** on the destination. The import preserves the original challenge locations and copies the saved Media Library, attachments, and local files. It keeps the destination’s accounts and progress. To copy those records and server settings too, follow the [full backup restore instructions](BACKUPS.md).
 
 Administrators can use **Manage → Import & backup → Packs & full backup** (`/admin/data`) to download a complete backup, import a theme or challenge set, and export reusable packs. A full backup includes accounts and progress and comes with restore instructions. Theme packs own map artwork/layout, entrances, characters/sprites, and MIDI; content packs own challenge text/flags/points/hints/locations/downloads. Packs exclude accounts and progress. See [THEMES.md](THEMES.md) for formats, limits, authoring, and paired imports. Self-hosters must preserve `data/pack-assets` together with their SQLite database (the Docker data volume already covers it).
 

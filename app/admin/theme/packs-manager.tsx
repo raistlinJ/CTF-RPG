@@ -1,6 +1,6 @@
 "use client";
 import AdminHeader from "../admin-header";
-import { THEME_PACK_LIMIT, CONTENT_PACK_LIMIT } from "@/lib/pack-limits.mjs";
+import { THEME_PACK_LIMIT, CONTENT_PACK_LIMIT, GAME_PACK_LIMIT } from "@/lib/pack-limits.mjs";
 import { useCallback, useEffect, useState } from "react";
 import ThemeNav from "./theme-nav";
 import DataNav from "../data-nav";
@@ -14,6 +14,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
+type PackKind = "theme" | "content" | "game";
 type State = {
   theme: {
     title: string;
@@ -46,11 +47,13 @@ type Placement = {
 };
 export default function PacksAdmin({ section = "import-export" }: { section?: "import-export" | "library" }) {
   const [state, setState] = useState<State | null>(null),
+    [game, setGame] = useState<File | null>(null),
+    [includeStored, setIncludeStored] = useState(false),
     [theme, setTheme] = useState<File | null>(null),
     [content, setContent] = useState<File | null>(null),
     [paired, setPaired] = useState<File | null>(null),
     [fileInputKey, setFileInputKey] = useState(0),
-    [pending, setPending] = useState<"theme" | "content" | null>(null),
+    [pending, setPending] = useState<PackKind | null>(null),
     [overflow, setOverflow] = useState<Placement | null>(null),
     [result, setResult] = useState<Placement | null>(null),
     [preparingPreset, setPreparingPreset] = useState<string | null>(null),
@@ -75,7 +78,9 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
     setError("");
     setMessage("");
     const form = new FormData();
-    form.set("file", pending === "theme" ? theme! : content!);
+    const file = {game, theme, content}[pending];
+    if (!file) { setBusy(false); return; }
+    form.set("file", file);
     if (pending === "theme" && paired) form.set("content", paired);
     if (dropOverflow) form.set("dropOverflow", "true");
     form.set("themeRevision", String(state.themeRevision));
@@ -100,6 +105,7 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
       setResult(d.placement || null);
       setOverflow(null);
       await load();
+      setGame(null);
       setTheme(null);
       setContent(null);
       setPaired(null);
@@ -146,9 +152,9 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
       setBusy(false);
     }
   }
-  function choose(input: HTMLInputElement, set: (f: File | null) => void, kind: "theme" | "content") {
+  function choose(input: HTMLInputElement, set: (f: File | null) => void, kind: PackKind) {
     const file = input.files?.[0];
-    const limit = kind === "theme" ? THEME_PACK_LIMIT : CONTENT_PACK_LIMIT;
+    const limit = {theme: THEME_PACK_LIMIT, content: CONTENT_PACK_LIMIT, game: GAME_PACK_LIMIT}[kind];
     setError("");
     if (file && file.size > limit) {
       input.value = "";
@@ -265,15 +271,43 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
                 <div>
                   <span className="eyebrow">SAVE EVERYTHING</span>
                   <h2 id="full-backup-title">Full backup</h2>
-                  <p>Download the current game, theme, challenges, local files, accounts, teams, and student progress in one ZIP. The ZIP includes instructions for restoring it on a new server.</p>
-                  <small>Keep this file private: it contains account records, accepted answers, and student data.</small>
+                  <p>Save the game, theme, challenges, all saved media and attachments, accounts, teams, and student progress in one ZIP. Restore instructions are included.</p>
+                  <small>Keep this ZIP private. It contains account records, accepted answers, and student data.</small>
+                  <label className="backup-extra-files">
+                    <input type="checkbox" checked={includeStored} onChange={e => setIncludeStored(e.target.checked)} />
+                    Include older files still in storage, even those removed from the game
+                  </label>
                 </div>
-                <a className="secondary-button" href="/api/admin/backup">Download full backup ZIP</a>
+                <a className="secondary-button" href={includeStored ? "/api/admin/backup?includeStored=true" : "/api/admin/backup"}>Download full backup ZIP</a>
+              </section>
+
+              <section className="pack-section" aria-labelledby="copy-game-title">
+                <div className="pack-section-heading">
+                  <h2 id="copy-game-title">Copy a game</h2>
+                  <p>Move the world, challenges, and local files together. Keep the ZIP private because it includes answers and hints. Use a full backup to move accounts, settings, and progress too.</p>
+                </div>
+                <div className="pack-grid">
+                  <section className="admin-editor pack-card">
+                    <h3>Export this game</h3>
+                    <p>{state.theme.title} · {state.theme.world.maps.length} maps · {state.challengeCount} challenges</p>
+                    <p>Includes characters, artwork, music, sound effects, unused library media, cutscenes, and challenge files. External links still need their original hosts.</p>
+                    <a className="secondary-button" href="/api/admin/packs?kind=game">Export game ZIP</a>
+                  </section>
+                  <section className="admin-editor pack-card">
+                    <h3>Import a game</h3>
+                    <label className="pack-file-label">
+                      Game ZIP
+                      <input key={`game-${fileInputKey}`} type="file" accept=".zip,application/zip" onChange={e => choose(e.currentTarget, setGame, "game")} />
+                    </label>
+                    <p className="pack-impact">Replaces the world and all challenges together. Existing accounts, teams, and progress stay saved.</p>
+                    <button className="primary" disabled={busy || !game} onClick={() => setPending("game")}>Review game import</button>
+                  </section>
+                </div>
               </section>
 
               <section className="pack-section" aria-labelledby="import-packs-title">
                 <div className="pack-section-heading">
-                  <h2 id="import-packs-title">Import packs</h2>
+                  <h2 id="import-packs-title">Import separate packs</h2>
                   <p>Select a ZIP, then review what will change before applying it. Export the current pack first if you may need it again.</p>
                 </div>
                 <div className="pack-grid">
@@ -317,15 +351,22 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
                 </div>
                 <div className="pack-export-grid">
                   <div className="pack-export-item">
-                    <div><h3>Current theme</h3><p>{state.theme.title} · {state.theme.world.maps.length} maps · {state.theme.characters.length} characters</p></div>
+                    <div>
+                      <h3>Current theme</h3>
+                      <p>{state.theme.title} · {state.theme.world.maps.length} maps · {state.theme.characters.length} characters</p>
+                      <p>Includes artwork, music, and sound effects, even unassigned files in the Media Library.</p>
+                    </div>
                     <a className="secondary-button" href="/api/admin/packs?kind=theme">Export theme ZIP</a>
                   </div>
                   <div className="pack-export-item">
-                    <div><h3>Current challenges</h3><p>{state.challengeCount} challenges, including hints and local downloads</p></div>
+                    <div>
+                      <h3>Current challenges</h3>
+                      <p>{state.challengeCount} challenges with answers, hints, local downloads, cutscenes, and uploads linked in questions or hints.</p>
+                    </div>
                     <a className="secondary-button" href="/api/admin/packs?kind=content">Export content ZIP</a>
                   </div>
                 </div>
-                <p className="pack-note">Local files are bundled in packs. HTTPS download links continue to point to their original hosts.</p>
+                <p className="pack-note">Save changes before exporting. External HTTPS links still depend on their original hosts.</p>
               </section>
             </div>}
           </>
@@ -352,11 +393,14 @@ export default function PacksAdmin({ section = "import-export" }: { section?: "i
             <AlertDialogTitle>
               {overflow
                 ? "Not every challenge fits"
+                : pending === "game" ? "Replace the current world and challenges?"
                 : pending === "theme" ? "Apply theme import?" : "Apply challenge import?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {overflow
                 ? `${overflow.kept} challenges fit; ${overflow.excluded.length} have no available reachable tile. Nothing has changed yet. Cancel to choose a larger theme or adjust your content, or explicitly import only the challenges that fit. Existing accounts, responses, and points stay saved. Keep your original content pack or export the current content before excluding questions.`
+                : pending === "game"
+                  ? `Import ${game?.name} with its media, files, and original challenge locations. This replaces both active packs. Current accounts, teams, settings, and progress stay saved. Download a full backup first if you want to undo this change.`
                 : pending === "theme"
                   ? `Theme: ${theme?.name || "selected theme"}. This replaces the active world, characters, sprites, and music. ${paired ? `Matching challenges: ${paired.name}. This also replaces the active challenge collection.` : "The current challenges stay and may move to fit the new maps."} Accounts, teams, and recorded progress stay saved.`
                   : `Challenge content: ${content?.name || "selected content"}. This replaces the active challenge collection. The current world, accounts, teams, and recorded progress stay saved.`}

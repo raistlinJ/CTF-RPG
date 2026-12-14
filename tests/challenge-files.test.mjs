@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {resolve,dirname} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {stringify} from 'yaml';
-import {unzipSync,strFromU8} from 'fflate';
+import {zipSync,unzipSync,strFromU8} from 'fflate';
 import {createApi} from '../server/api.mjs';
 import {initializeSchema,createSQLiteAdapter} from '../server/sqlite.mjs';
 import {parseGame,parseChallenges} from '../lib/config-schema.mjs';
@@ -67,13 +67,199 @@ test('uploaded attachments save to challenges, reach students, and survive conte
   assert.deepEqual((await student('/api/game')).data.challenges[0].downloads,[attachment]);
   const pack=await admin('/api/admin/packs?kind=content');assert.equal(pack.status,200);assert.deepEqual(unzipSync(pack.bytes)['assets'+attachment.url],bytes);
   const form=new FormData();form.set('file',new Blob([pack.bytes]),'content.zip');form.set('themeRevision','0');form.set('contentRevision','1');assert.equal((await admin('/api/admin/packs?kind=content',form)).status,200);
-  const backup=await admin('/api/admin/backup');assert.equal(backup.status,200);const entries=unzipSync(backup.bytes),snapshot=JSON.parse(strFromU8(entries['backup.json']));
+  const oldBytes = new Uint8Array([1, 9, 9, 9]);
+  const old = (await admin(upload('retired.txt'), oldBytes)).data;
+  s.store.keys = () => [...s.files.keys(), '../private', '.env', 'unrelated.tmp'];
+  const backup=await admin('/api/admin/backup?includeStored=true');assert.equal(backup.status,200);const entries=unzipSync(backup.bytes),snapshot=JSON.parse(strFromU8(entries['backup.json']));
   assert.deepEqual(snapshot.challenges[0].downloads,[attachment]);assert.deepEqual(entries['data/pack-assets/'+attachment.url.slice(12)],bytes);
+  assert.deepEqual(snapshot.storedAssets, [...s.files.keys()].sort());
+  assert.deepEqual(entries['data/pack-assets/' + old.url.slice(12)], oldBytes);
   folder=mkdtempSync(resolve(tmpdir(),'quest-challenge-file-'));
   for(const [name,content] of Object.entries(entries)){const path=resolve(folder,name);mkdirSync(dirname(path),{recursive:true});writeFileSync(path,content);}
   symlinkSync(resolve('node_modules'),resolve(folder,'node_modules'),'dir');const dbpath=resolve(folder,'data/quest.sqlite');
-  const result=spawnSync(process.execPath,[resolve(folder,'server/restore.mjs'),resolve(folder,'backup.json')],{encoding:'utf8',env:{...process.env,DATABASE_PATH:dbpath}});assert.equal(result.status,0,result.stderr);
+  const assetPath = resolve(folder, 'separate-store');
+  const restore = (...args) => spawnSync(process.execPath,
+    [resolve(folder,'server/restore.mjs'), resolve(folder,'backup.json'), ...args],
+    {encoding:'utf8', env:{...process.env, DATABASE_PATH:dbpath, ASSET_PATH:assetPath}});
+  const result = restore();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(new Uint8Array(readFileSync(resolve(assetPath, old.url.slice(12)))), oldBytes);
+  const active = resolve(assetPath, attachment.url.slice(12));
+  assert.deepEqual(new Uint8Array(readFileSync(active)), bytes);
+  writeFileSync(active, 'corrupt');
+  const failed = restore('--replace');
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /checksum mismatch/);
   const restored=new DatabaseSync(dbpath);try{const challenge=JSON.parse(restored.prepare("SELECT payload FROM challenge_catalog WHERE id='active'").get().payload)[0];assert.deepEqual(challenge.downloads,[attachment]);}finally{restored.close();}
   assert.deepEqual(new Uint8Array(readFileSync(resolve(folder,'data/pack-assets',attachment.url.slice(12)))),bytes);
  }finally{s.sqlite.close();if(folder)rmSync(folder,{recursive:true,force:true});}
+});
+
+test('unassigned theme uploads and Markdown-only challenge links travel to empty storage', async t => {
+  const source = setup(), target = setup();
+  t.after(() => { source.sqlite.close(); target.sqlite.close(); });
+  const admin = await source.login('teacher'), other = await target.login('teacher');
+  const image = new Uint8Array(readFileSync('public/sprites/thunder.png'));
+  const midi = new Uint8Array(readFileSync('public/audio/north-pole.mid'));
+  const sound = new Uint8Array(readFileSync('public/themes/halloween/audio/sounds/spawn.wav'));
+  const notes = new TextEncoder().encode('A hint attachment');
+  async function addMedia(endpoint, revision, name, bytes, fields = {}) {
+    const form = new FormData();
+    form.set('revision', String(revision));
+    for (const [key, value] of Object.entries(fields)) form.set(key, value);
+    form.append('files', new File([bytes], name));
+    const result = await admin('/api/admin/theme-' + endpoint, form);
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+    return result.data;
+  }
+  const images = await addMedia('media', 0, 'map.png', image);
+  const music = await addMedia('audio', images.revision, 'night.mid', midi, {playlist:'[]', loop:'true', volume:'0.2'});
+  const sounds = await addMedia('sounds', music.revision, 'bell.wav', sound);
+  const picture = images.media[0].src, track = music.audio.playlist[0].midi;
+  const clip = sounds.sounds.clips.find(c => c.name === 'bell.wav').src;
+  const attachment = (await admin(upload('notes.txt'), notes)).data.url;
+  const ignored = '/api/assets/' + '0'.repeat(64) + '.png';
+  const text = `![Map](${picture}?v=1 "Map") and [music](${track}).\n\n\`![example](${ignored})\` [external](https://example.org${ignored})`;
+  const hint = `[Read this][notes]\n\n[notes]: <${attachment}#part>\n[unused]: ${ignored}`;
+  const save = await admin('/api/admin/challenges', {
+    revision: 0, editingId: definition.id, challenge: {...definition, text, hints:[{id:'notes', text:hint}]},
+  });
+  assert.equal(save.status, 200, JSON.stringify(save.data));
+
+  const theme = await admin('/api/admin/packs?kind=theme'), content = await admin('/api/admin/packs?kind=content');
+  assert.equal(theme.status, 200, JSON.stringify(theme.data));
+  assert.equal(content.status, 200, JSON.stringify(content.data));
+  const world = unzipSync(theme.bytes), questions = unzipSync(content.bytes);
+  assert.deepEqual(world['assets' + picture], image);
+  assert.deepEqual(world['assets' + track], midi);
+  assert.deepEqual(world['assets' + clip], sound);
+  assert.ok(!world['assets' + attachment]);
+  assert.deepEqual(questions['assets' + picture], image);
+  assert.deepEqual(questions['assets' + track], midi);
+  assert.deepEqual(questions['assets' + attachment], notes);
+  assert.ok(!questions['assets' + clip]);
+
+  const retired = (await admin(upload('retired.txt'), new Uint8Array([0,1]))).data;
+  source.store.keys = () => source.files.keys();
+  const backup = await admin('/api/admin/backup');
+  assert.equal(backup.status, 200, JSON.stringify(backup.data));
+  const files = unzipSync(backup.bytes);
+  assert.ok(!files['data/pack-assets/' + retired.url.slice(12)]);
+  for (const [key, bytes] of source.files)
+    if (key !== retired.url.slice(12)) assert.deepEqual(files['data/pack-assets/' + key], bytes);
+
+  async function install(kind, bytes, contentRevision) {
+    const form = new FormData();
+    form.set('file', new File([bytes], kind + '.zip'));
+    form.set('themeRevision', '0');
+    form.set('contentRevision', String(contentRevision));
+    const result = await other('/api/admin/packs?kind=' + kind, form);
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+  }
+  await install('content', content.bytes, 0);
+  const restored = (await other('/api/admin/challenges')).data.challenges[0];
+  assert.equal(restored.text, text);
+  assert.equal(restored.hints[0].text, hint);
+  assert.deepEqual((await other(picture)).bytes, image);
+  assert.deepEqual((await other(track)).bytes, midi);
+  assert.deepEqual((await other(attachment)).bytes, notes);
+  assert.equal((await other(clip)).status, 404);
+  await install('theme', theme.bytes, 1);
+  assert.deepEqual((await other(clip)).bytes, sound);
+  const imported = (await other('/api/admin/packs')).data.theme;
+  assert.equal(imported.media[0].src, picture);
+  assert.equal(imported.audio.playlist[0].midi, track);
+  assert.equal(imported.sounds.clips.find(c => c.name === 'bell.wav').src, clip);
+});
+
+test('missing, oversized or altered Markdown files cannot silently break a content pack', async t => {
+  const s = setup();
+  t.after(() => s.sqlite.close());
+  const admin = await s.login('teacher');
+  const file = (await admin(upload('clue.txt'), new Uint8Array([1,2,3]))).data;
+  const challenge = {...definition, text: `[Clue](${file.url})`};
+  const save = await admin('/api/admin/challenges', {revision:0, editingId:definition.id, challenge});
+  assert.equal(save.status, 200);
+  const endpoint = '/api/admin/packs?kind=content';
+  const entries = unzipSync((await admin(endpoint)).bytes);
+  entries['assets' + file.url] = new Uint8Array([4,5,6]);
+  const form = new FormData();
+  form.set('file', new File([zipSync(entries)], 'changed.zip'));
+  form.set('themeRevision', '0');
+  form.set('contentRevision', '1');
+  const rejected = await admin(endpoint, form);
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.data.error, /Markdown upload URL/);
+  assert.equal((await admin('/api/admin/challenges')).data.revision, 1);
+
+  s.files.set(file.url.slice(12), new Uint8Array(CHALLENGE_FILE_LIMIT + 1));
+  assert.match((await admin(endpoint)).data.error, /4 MB/);
+  s.files.clear();
+  assert.match((await admin(endpoint)).data.error, /Missing local asset/);
+});
+
+test('one game ZIP restores both catalogs, local Markdown files and media ownership without a source server', async t => {
+  const source = setup(), target = setup();
+  t.after(() => { source.sqlite.close(); target.sqlite.close(); });
+  const admin = await source.login('teacher'), other = await target.login('teacher');
+  const endpoint = '/api/admin/packs?kind=game';
+  assert.equal((await source.client()(endpoint)).status, 401);
+  const media = new FormData();
+  media.set('revision', '0');
+  media.set('files', new File([readFileSync('public/sprites/thunder.png')], 'hero.png'));
+  const image = (await admin('/api/admin/theme-media', media)).data.media[0];
+  const bytes = new Uint8Array([8,6,7,5,3,0,9]);
+  const file = (await admin(upload('puzzle.bin'), bytes)).data;
+  const worksheet = '/downloads/packing-list.txt';
+  const challenge = {
+    ...definition, object: 'Portable puzzle',
+    text: `![Portrait](${image.src}) [Worksheet](${worksheet}?test=1#page) \`[literal](${worksheet})\``,
+    downloads: [{name:file.name,url:file.url,filename:file.filename}],
+    hints: [{id:'guide',text:`[Guide][ref]\n\n[ref]: <${worksheet}> "Worksheet"`}],
+    solveVideo: 'https://example.org/video.mp4',
+  };
+  const saved = await admin('/api/admin/challenges', {revision:0, editingId:definition.id, challenge});
+  assert.equal(saved.status, 200);
+  const archive = await admin(endpoint);
+  assert.equal(archive.status, 200, JSON.stringify(archive.data));
+  const entries = unzipSync(archive.bytes);
+  const manifest = JSON.parse(strFromU8(entries['game.json']));
+  assert.deepEqual(Object.keys(manifest).sort(), ['challenges','files','format','theme','version']);
+  assert.ok(entries['assets/sprites/administrator-overseer-v1.webp']);
+  assert.ok(entries['assets/sprites/boss-frost.png']);
+  assert.deepEqual(entries['assets' + file.url], bytes);
+  assert.equal(Object.keys(entries).length, Object.keys(manifest.files).length + 1);
+  source.files.clear();
+
+  const install = data => {
+    const form = new FormData();
+    form.set('file', new File([data], 'copy.zip'));
+    form.set('themeRevision','0');
+    form.set('contentRevision','0');
+    return other(endpoint, form);
+  };
+  const incomplete = {...entries};
+  delete incomplete['assets' + worksheet];
+  assert.equal((await install(zipSync(incomplete))).status, 400);
+  const changed = {...entries, ['assets' + file.url]:new Uint8Array([8,9])};
+  const corrupt = await install(zipSync(changed));
+  assert.equal(corrupt.status, 400);
+  assert.match(corrupt.data.error, /checksum/);
+  assert.equal((await other('/api/admin/packs')).data.themeRevision, 0);
+  assert.equal((await other('/api/admin/packs')).data.contentRevision, 0);
+
+  const installed = await install(archive.bytes);
+  assert.equal(installed.status, 200, JSON.stringify(installed.data));
+  assert.deepEqual(installed.data.placement, {kept:1,moved:[],excluded:[]});
+  const {challenges:[copy], theme} = (await other('/api/admin/challenges')).data;
+  assert.deepEqual(theme.media[0], image);
+  assert.deepEqual((await other(image.src)).bytes, entries['assets' + image.src]);
+  assert.deepEqual((await other(copy.downloads[0].url)).bytes, bytes);
+  const link = copy.text.match(/\[Worksheet\]\(([^?]+)/)[1];
+  assert.match(link, /^\/api\/assets\//);
+  assert.equal(copy.text, challenge.text.replace(worksheet, link));
+  assert.equal(copy.hints[0].text, challenge.hints[0].text.replace(worksheet, link));
+  assert.equal(copy.solveVideo, challenge.solveVideo);
+  assert.deepEqual((await other(link)).bytes, entries['assets' + worksheet]);
+  assert.equal((await install(archive.bytes)).status, 400, 'stale copy rejected');
 });

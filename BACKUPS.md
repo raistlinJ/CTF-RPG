@@ -29,15 +29,18 @@ Use **Full backup** in either admin screen. `/api/admin/backup` is admin-only an
 
 - Application source, the ready-built standalone frontend, Node server, dependency lockfile, and hosting instructions.
 - All local public assets included in the hosted build; on your own server, current files in `public/` are also collected at export time. This covers sprites, MIDI audio, and local challenge downloads.
+- Saved uploads in `data/pack-assets/`, including images, MIDI tracks, and sound effects in the active Media Library, even when unassigned. This also includes local challenge attachments, cutscenes, and uploads linked in question or hint Markdown. Keep this directory with the extracted backup when restoring.
 - Effective game settings (stored in `backup.json`) and the current challenge set, including flags, hints, costs, file links, and challenge dependencies.
 - Deleted-user markers and account revisions.
 - Every account, including accounts that have not signed in, roles, heroes and first-login selection status, starting positions, disabled state, salted password hashes, and account IDs.
 - Awarded scores/completions, purchased hints with their recorded point and item costs, earned inventory, unlocked transports, cutscene playback history, entity activations, and team point gifts with comments.
 - `backup.json`, the restore program, and a short `RESTORE.md` guide.
 
+Select **Include older files still in storage** to archive every stored upload, including files removed from the current game or left by earlier imports. This option can include sensitive retired material. The default includes the active game and its complete Media Library. Both choices include the local public assets.
+
 Existing passwords work after restore. Plaintext account passwords are converted to salted hashes; raw account passwords and active login sessions are not exported. External file URLs are preserved as links and remain dependent on their external hosts. The export removes the original Sites project ID, so recreating it does not point at the original site's deployment. Environment secrets, machine-specific settings, and installed `node_modules` are excluded; use the supplied lockfile to install dependencies.
 
-Keep backups private: account hashes, student records, accepted flags, and hint text are sensitive. **Export YAML** exports only challenge definitions. A full backup can expand to 640 MB. The source and asset seed can be up to 32 MB. The exporter rejects oversized backups. Compression uses [fflate](https://github.com/101arrowz/fflate).
+Keep backups private because account hashes, student records, accepted flags, and hint text are sensitive. **Export YAML only** saves challenge definitions and file URLs. A full backup can expand to 640 MB. The exporter rejects oversized backups. Compression uses [fflate](https://github.com/101arrowz/fflate).
 
 ## Recreate on a fresh server
 
@@ -48,6 +51,8 @@ npm ci
 npm run restore -- backup.json
 npm run start:selfhost
 ```
+
+Restore checks the uploaded files against their SHA-256 names before replacing any records. To use a different storage directory, set `ASSET_PATH` for both restore and startup. Restore copies the required files from the extracted `data/pack-assets/` into that directory. Keep the extracted `public/` directory with the application.
 
 Open `http://localhost:3000`. The ready-built game is included, so a frontend build is not needed merely to run the restored application. You can edit the included source and run `npm run build:selfhost` later. The restore initializes a new SQLite database, restores account IDs and progress, writes the exported configuration, and activates the exported challenge catalogue. Every visitor must sign in again.
 
@@ -83,7 +88,7 @@ Full backups include teams, team password hashes, memberships, and the saved siz
 
 ## Theme and content packs
 
-Administrators can use **Manage → Theme → Import / Export** (`/admin/theme/import-export`) to export/import reusable themes separately from challenge content. Themes own map artwork/layout, entrances, characters/sprites, and MIDI; content owns challenge text/flags/points/hints/locations/downloads. Neither includes accounts or progress. Full backup still includes the complete system, including imported assets and the active theme. See [THEMES.md](THEMES.md) for formats, limits, authoring, and paired imports. Self-hosters must preserve `data/pack-assets` together with their SQLite database (the Docker data volume already covers it).
+Administrators can use **Manage → Import & backup** (`/admin/data`) to export/import reusable themes separately from challenge content. Themes own map artwork/layout, entrances, characters/sprites, and MIDI; content owns challenge text/flags/points/hints/locations/downloads. Neither includes accounts or progress. Full backup still includes the complete system, including imported assets and the active theme. See [THEMES.md](THEMES.md) for formats, limits, authoring, and paired imports. Self-hosters must preserve `data/pack-assets` together with their SQLite database (the Docker data volume already covers it).
 
 ## Automatic and manual grading
 

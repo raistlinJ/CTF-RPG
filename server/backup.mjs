@@ -9,7 +9,7 @@ import { scoreboardSettings } from "./social-controls.mjs";
 import { teamFeatures } from "./team-social.mjs";
 import { presenceSettings } from "./presence.mjs";
 import { spawnSchema } from "../lib/spawn.mjs";
-import { activeTheme, readAsset, contentPaths } from "./packs.mjs";
+import { activeTheme, assetKeyPattern, readAsset, contentPaths } from "./packs.mjs";
 import { parseTheme, defaultTheme, themeAssetPaths } from "../lib/theme-schema.mjs";
 import { zipSync, unzipSync, strToU8 } from "fflate";
 import { stringify } from "yaml";
@@ -64,6 +64,7 @@ export function validateSnapshot(input) {
       createdAt: z.string().datetime(),
       config: z.unknown(),
       theme: z.unknown().optional(),
+      storedAssets: z.array(z.string().regex(assetKeyPattern)).optional(),
       challenges: z.array(z.unknown()).max(MAX_CHALLENGES),
       accounts: z.array(account).max(10000),
       deletedAccounts: z.array(z.object({username:z.string().regex(/^[a-z0-9_-]{3,24}$/), deleted_at:z.number().int().min(0)}).strict()).max(100000).default([]),
@@ -497,23 +498,35 @@ export async function createSnapshot({ db, config, challenges, theme }) {
       teamSettings.results[0]?.max_members ?? config.teams?.maxMembers ?? 4,
   });
 }
+export function backupAssetPaths(snapshot) {
+  return new Set([
+    ...themeAssetPaths(snapshot.theme || defaultTheme(snapshot.config)),
+    ...contentPaths(snapshot.challenges),
+    ...(snapshot.storedAssets || []).map(key => "/api/assets/" + key),
+  ]);
+}
+
 export async function exportFullBackup(state, assets = {}) {
   const snapshot = await createSnapshot(state),
     bytes = Uint8Array.from(atob(kitBase64), (c) => c.charCodeAt(0));
   const entries = unzipSync(bytes);
   Object.assign(entries, assets);
-  const paths = [
-    ...new Set([
-      ...themeAssetPaths(snapshot.theme),
-      ...contentPaths(snapshot.challenges),
-    ]),
-  ];
-  for (const path of paths) {
+  if (state.includeStored) {
+    if (!state.assetStore?.keys) throw Error("This storage provider cannot list older files.");
+    const keys = new Set();
+    for await (const key of state.assetStore.keys())
+      if (assetKeyPattern.test(key)) keys.add(key);
+    snapshot.storedAssets = [...keys].sort();
+  }
+  let total = Object.values(entries).reduce((s, b) => s + b.length, 0);
+  for (const path of backupAssetPaths(snapshot)) {
     const bytes = await readAsset(path, state.assetStore, state.readBaseAsset);
     if (!bytes) throw Error(`Backup is missing asset ${path}`);
-    if (path.startsWith("/api/assets/"))
-      entries["data/pack-assets/" + path.slice(12)] = bytes;
-    else entries["public" + path] = bytes;
+    const name = path.startsWith("/api/assets/") ? "data/pack-assets/" + path.slice(12) : "public" + path;
+    total += bytes.length - (entries[name]?.length || 0);
+    if (total > FULL_BACKUP_LIMIT)
+      throw Error(`The backup exceeds the ${FULL_BACKUP_LIMIT / 1048576} MB packaging limit.`);
+    entries[name] = bytes;
   }
 
   entries["backup.json"] = strToU8(JSON.stringify(snapshot, null, 2));

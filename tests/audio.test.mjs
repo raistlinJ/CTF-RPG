@@ -457,3 +457,39 @@ test('batch uploads recognize an existing public MIDI by its content', async () 
     assert.equal(s.files.size, 1);
   } finally { s.sqlite.close(); }
 });
+
+test('a custom copy of a built-in sound survives theme export and reimport', async t => {
+  const s = setup();
+  t.after(() => s.sqlite.close());
+  const theme = defaultTheme({...s.config, audio:{midi:'/audio/north-pole.mid'}});
+  s.sqlite.prepare("INSERT INTO theme_catalog VALUES('active',?,1)").run(JSON.stringify(theme));
+  const admin = s.client();
+  await admin('/api/auth', {username:'teacher', password:'teacher-password', mode:'login'});
+  const form = new FormData();
+  form.set('revision', '1');
+  const bytes = readFileSync('public' + theme.sounds.events.spawn);
+  form.set('files', new File([bytes], 'custom.wav'));
+  const upload = await admin('/api/admin/theme-sounds', form);
+  assert.equal(upload.status, 200);
+  const {sounds, revision} = upload.data;
+  const src = sounds.clips.find(c => c.name === 'custom.wav').src;
+  const saved = await admin('/api/admin/theme-sounds', {
+    action:'assign', revision, maps:sounds.maps, events:{...sounds.events, correct:src},
+  });
+  assert.equal(saved.status, 200);
+  const exported = await admin('/api/admin/packs?kind=theme');
+  const pack = new FormData();
+  pack.set('file', await exported.r.blob(), 'theme.zip');
+  pack.set('themeRevision', String(saved.data.revision));
+  pack.set('contentRevision', '0');
+  s.files.clear();
+  const installed = await admin('/api/admin/packs?kind=theme', pack);
+  assert.equal(installed.status, 200, JSON.stringify(installed.data));
+  const result = await admin('/api/admin/theme-sounds');
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  assert.equal(result.data.sounds.events.spawn, src);
+  assert.equal(result.data.sounds.events.correct, src);
+  assert.equal(result.data.sounds.clips.filter(c => c.src === src).length, 1);
+  assert.equal(result.data.sounds.clips.find(c => c.src === src).name, 'custom.wav');
+  assert.deepEqual(s.files.get(src.slice(12)), new Uint8Array(bytes));
+});

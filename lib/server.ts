@@ -45,6 +45,15 @@ export async function handle(req: Request) {
     challenges,
     exportBackup: exportFullBackup,
     assetStore: {
+      async *keys() {
+        const bucket = (env as unknown as { QUEST_FILES: R2Bucket }).QUEST_FILES;
+        let cursor: string | undefined;
+        do {
+          const page: R2Objects = await bucket.list({cursor});
+          for (const object of page.objects) yield object.key;
+          cursor = page.truncated ? page.cursor : undefined;
+        } while (cursor);
+      },
       async stat(key: string) {
         const object = await (env as unknown as { QUEST_FILES: R2Bucket }).QUEST_FILES.head(key);
         return object ? {size:object.size} : null;

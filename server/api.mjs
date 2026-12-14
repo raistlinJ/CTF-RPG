@@ -370,14 +370,14 @@ function createRequestApi({
           challengeCount: current.challenges.length,
           presets: presetCatalog(),
         });
-      if (!["theme", "content"].includes(kind))
-        return json({ error: "Choose theme or content." }, 400);
+      if (!["theme", "content", "game"].includes(kind))
+        return json({ error: "Choose game, theme or content." }, 400);
       try {
         const presetId = new URL(req.url).searchParams.get("preset"),
           preset = presetId
             ? themePresets.find((p) => p.id === presetId)
             : null;
-        if (presetId && (!preset || method !== "GET"))
+        if (presetId && (!preset || method !== "GET" || kind === "game"))
           return json({ error: "Unknown theme preset." }, 400);
         if (preset && (kind === "content" || new URL(req.url).searchParams.get("demo") === "true") && !preset.demoTheme)
           return json({ error: "This theme has no demo adventure." }, 400);
@@ -883,6 +883,7 @@ function createRequestApi({
       if (!exportBackup)
         return json({ error: "Backup packaging is not available." }, 503);
       return exportBackup({
+        includeStored: new URL(req.url).searchParams.get("includeStored") === "true",
         db,
         config,
         challenges,

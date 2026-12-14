@@ -5,6 +5,9 @@ node_modules
 dist
 selfhost/dist
 data
+outputs/
+theme-packs/live-backups/
+backup.json
 .env*
 !.env.sample
 *.tar.gz

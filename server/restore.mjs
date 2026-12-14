@@ -3,7 +3,9 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { stringify } from "yaml";
-import { validateSnapshot } from "./backup.mjs";
+import { createHash } from "node:crypto";
+import { backupAssetPaths, validateSnapshot } from "./backup.mjs";
+import { assetKeyPattern } from "./packs.mjs";
 import { initializeSchema } from "./sqlite.mjs";
 const args = process.argv.slice(2),
   file = args.find((a) => !a.startsWith("--"));
@@ -44,6 +46,26 @@ try {
     throw Error(
       "Restore requires an empty database. Use --replace only when you intend to replace its accounts and progress.",
     );
+  // Verify uploads before touching accounts or catalogs. A separate ASSET_PATH
+  // needs its own copy, even when the snapshot is restored from another folder.
+  const source = resolve(dirname(resolve(file)), "data/pack-assets");
+  const destination = resolve(process.env.ASSET_PATH || resolve(root, "data/pack-assets"));
+  for (const url of backupAssetPaths(snapshot)) {
+    if (!url.startsWith("/api/assets/")) continue;
+    const key = url.slice("/api/assets/".length);
+    if (!assetKeyPattern.test(key)) throw Error("Invalid backup file name.");
+    const target = resolve(destination, key);
+    const existing = existsSync(target);
+    const input = existing ? target : resolve(source, key);
+    if (!existsSync(input)) throw Error(`Missing ${key}. Extract the complete backup including data/pack-assets before restoring.`);
+    const bytes = readFileSync(input);
+    if (createHash("sha256").update(bytes).digest("hex") !== key.split(".")[0])
+      throw Error(`File checksum mismatch for ${key}. Restore stopped before changing the database.`);
+    if (!existing) {
+      mkdirSync(destination, { recursive:true });
+      writeFileSync(target, bytes, {flag:"wx"});
+    }
+  }
   sqlite.exec("BEGIN IMMEDIATE");
   try {
     for (const table of [

@@ -79,6 +79,10 @@ const assetDirectory = resolve(
 );
 mkdirSync(assetDirectory, { recursive: true });
 const assetStore = {
+  async *keys() {
+    for (const entry of readdirSync(assetDirectory, { withFileTypes: true }))
+      if (entry.isFile() && assetKeyPattern.test(entry.name)) yield entry.name;
+  },
   async get(key) {
     const p = resolve(assetDirectory, key);
     try { return new Uint8Array(await readFile(p)); } catch(error) {if(error.code==='ENOENT')return null;throw error;}

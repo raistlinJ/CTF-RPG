@@ -1,16 +1,27 @@
 # Reusable themes and challenge content
 
-Open **Manage → Import & backup → Theme, content & backups** (`/admin/data`) as an administrator. Both exports and both imports require administrator authorization on the server. Student access to the game does not grant pack-management access.
+Open **Manage → Import & backup → Theme, content & backups** (`/admin/data`) as an administrator. All imports and exports require administrator authorization on the server. Student access to the game does not grant pack-management access.
 
 ## What each pack contains
 
 | Pack | Includes | Excludes |
 | --- | --- | --- |
+| Game ZIP | Active theme and challenges, library uploads, administrator and boss artwork, local media, attachments and file checksums | Accounts, teams, server settings, progress and retired files |
 | Theme ZIP | Title/description, map images and names, spawn points, walkable bounds, blocked tiles, building entrances and exits, character IDs/names/sprites, media library and boss images, MIDI music and sound effects with their assignments | Challenge flags/text/hints, accounts, passwords, teams, scores |
 | Content ZIP | Challenge text, points, flags and case sensitivity, hints and costs, map IDs/locations, local downloadable files and MP4/WebM cutscenes, external HTTPS links | Theme maps/art/music, accounts, passwords, teams, scores |
 | Full backup ZIP | Runnable application/source, both active packs and assets, configuration, accounts/password hashes, teams/membership/size limit, scores/hint purchases | Active login sessions and environment secrets |
 
 Content ZIPs contain accepted answers and locked hints: keep them private. Theme exports contain no account or challenge data. The public game can read active theme metadata and images so students can explore; administrative import/export routes remain protected.
+
+## Copy a game in one ZIP
+
+1. Save edits and open **Manage → Import & backup → Copy a game**. Choose **Export game ZIP**. Keep the file private because it contains answers and hints.
+2. On the destination, open the same page and choose the ZIP under **Import a game**. Review the replacement and apply it. Back up the destination first if you need to undo the change.
+3. The server checks both catalogs, file checksums, and challenge placements before activating the copy. Missing files, invalid placements, or incompatible existing player appearances stop the import. Both catalogs change together. Uploaded images and sounds retain their Media Library ownership.
+
+The game ZIP contains `game.json` and an `assets/` directory. The manifest records each file’s SHA-256 checksum. The archive allows 520 MB compressed and expanded, 1,274 entries, 8 MB per image or manifest, 5 MB per MIDI track, and 4 MB per other file. Files linked in question and hint Markdown with paths such as `/downloads/worksheet.pdf` move into the destination’s local storage. External HTTPS URLs remain links. Files on separate student machines stay on those machines.
+
+Use a [full backup](BACKUPS.md#full-export) for an entire server, including accounts, settings, and progress.
 
 ## Export and reuse
 
