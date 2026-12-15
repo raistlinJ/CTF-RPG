@@ -54,8 +54,10 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
   await page.goto(url);
   await click("Walk through");
   await page.keyboard.press("d");
-  await page.getByText("Memory search", { exact: false }).last().waitFor();
+  await button("Enter Memory search").waitFor();
   await page.keyboard.press("e");
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+  await page.keyboard.press("Enter");
   await page.locator("dialog").getByText("Memory search", { exact: true }).waitFor();
   await click("Continue exploring");
   await click("Exit preview");

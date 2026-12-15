@@ -197,6 +197,8 @@ export function Stage({
   }, [pos, walk, map, scene]);
   const direction = (i) => latest.current.onStep((i - (turn.current % 4) + 4) % 4);
   useEffect(() => {
+    // Move focus off the walkthrough toggle so Enter inspects instead of exiting.
+    if (walk) canvas.current?.focus({ preventScroll: true });
     const keyDown = (e) => {
       if (document.querySelector("dialog[open]") || /input|textarea|select/i.test(e.target.tagName))
         return;
@@ -208,7 +210,19 @@ export function Stage({
       if (!walk) return;
       const k = e.key.toLowerCase(),
         i = { w: 0, d: 1, s: 2, a: 3, arrowup: 0, arrowright: 1, arrowdown: 2, arrowleft: 3 }[k];
-      if (k === "e" && !e.repeat) {
+      if (e.key === "Enter") {
+        if (
+          e.defaultPrevented ||
+          e.isComposing ||
+          e.ctrlKey ||
+          e.metaKey ||
+          e.altKey ||
+          e.shiftKey ||
+          e.target.closest?.('button,a[href],[contenteditable="true"]')
+        )
+          return;
+        e.preventDefault();
+        if (e.repeat) return;
         latest.current.onInteract();
         return;
       }
@@ -253,7 +267,15 @@ export function Stage({
   return (
     <main className={"stage " + (full || walk ? "full" : "")}>
       {is3D ? (
-        <canvas ref={canvas} aria-label="3D scene. Drag to orbit and scroll to zoom." />
+        <canvas
+          ref={canvas}
+          tabIndex={walk ? 0 : undefined}
+          aria-label={
+            walk
+              ? "Walkthrough. Move with WASD or arrow keys and press Enter to inspect."
+              : "3D scene. Drag to orbit and scroll to zoom."
+          }
+        />
       ) : (
         <Blueprint {...{ map, scene, onSelect, selected, background, image: !!media[map.background] }} />
       )}
@@ -337,7 +359,10 @@ export function Stage({
                 className="raised"
                 aria-label={["Forward", "Right", "Back", "Left"][i]}
                 key={i}
-                onClick={() => direction(i)}
+                onClick={() => {
+                  canvas.current?.focus({ preventScroll: true });
+                  direction(i);
+                }}
               >
                 <Icon />
               </button>
@@ -345,11 +370,11 @@ export function Stage({
           </div>
           <div className="walkinfo">
             {nearby.length > 0 && (
-              <button className="primary" onClick={() => onInteract(nearby)}>
-                <kbd>E</kbd> {nearby.length > 1 ? "Choose interaction" : nearby[0].name}
+              <button className="primary" aria-keyshortcuts="Enter" onClick={() => onInteract(nearby)}>
+                <kbd>Enter</kbd> {nearby.length > 1 ? "Choose interaction" : nearby[0].name}
               </button>
             )}
-            <span>WASD to move · Drag to look · E to interact · Esc to exit</span>
+            <span>WASD to move · Drag to look · Enter to inspect · Esc to exit</span>
           </div>
         </>
       )}
