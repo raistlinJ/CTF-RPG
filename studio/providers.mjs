@@ -1,3 +1,5 @@
+import { designBrief, validateLooks } from "./src/designs.mjs";
+import { characterFields, objectFields } from "../lib/asset-design.mjs";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { z } from "zod";
@@ -205,4 +207,28 @@ export async function planWithAI(data, config, send = sendRequest, signal) {
     }
   }
   throw new ProviderError("The model returned two invalid layouts. The existing scene is unchanged.");
+}
+
+export async function designWithAI(data, config, signal, send = sendRequest) {
+  const input = designBrief.parse(data);
+  const messages = [
+    {
+      role: "system",
+      content: `Design procedural 3D game assets. Reply only with {"looks":[...]} in input order, one complete appearance per item. Copy only the keys of each item's current appearance, preserving unrequested details. Use six-digit #RRGGBB colors. Player and character styles use these allowed values: ${JSON.stringify(characterFields)}. Challenge, boss and artifact styles use: ${JSON.stringify(objectFields)}. Do not include IDs, kind, scripts, locations, text, explanations or markdown.`,
+    },
+    { role: "user", content: JSON.stringify(input) },
+  ];
+  for (let i = 0; i < 2; i++) {
+    const answer = await complete(config, messages, { maxTokens: 2300, timeout: 45000, signal, send });
+    try {
+      return validateLooks(JSON.parse(answer), input.items);
+    } catch {
+      messages.push({
+        role: "user",
+        content:
+          "Invalid design. Return only the JSON looks array inside an object, same length and field names as the input appearances. Use listed values and hex colors.",
+      });
+    }
+  }
+  throw new ProviderError("The model returned two invalid designs. Your current designs are unchanged.");
 }

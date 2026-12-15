@@ -152,6 +152,7 @@ type Challenge = {
   rewards?: { keys: string[]; incantationCount: number };
 };
 type GameState = {
+  designs?: Record<string, unknown>;
   archivedChallenges?: Challenge[];
   entities?: EntitySummary[];
   challenges: Challenge[];
@@ -861,6 +862,7 @@ export default function Game() {
     openTeam(null);
   }
   const [entities, setEntities] = useState<EntitySummary[]>([]);
+  const [designs, setDesigns] = useState<Record<string, unknown>>({});
   function applyGame(d: GameState) {
     const journal = [...d.challenges, ...(d.archivedChallenges ?? [])];
     solveCelebrations.observe(d.celebrationProgress, journal);
@@ -871,6 +873,7 @@ export default function Game() {
       return remaining.length || current.entities.length ? { ...current, challenges: remaining } : null;
     });
     setEntities(d.entities || []);
+    setDesigns(d.designs || {});
     setInventory(d.inventory || {keys:[],incantations:[]});
     setUnlockedTransports(d.unlockedTransports || []);
     setExpeditionComplete(!!d.expeditionComplete);
@@ -1660,6 +1663,8 @@ export default function Game() {
             {scene && immersive ? (
               <ImmersiveMap
                 scene={scene}
+                designs={designs}
+                playerId={chosen.id}
                 pos={pos}
                 players={presence.players}
                 crowned={presence.self.crowned}
@@ -1746,7 +1751,7 @@ export default function Game() {
                 <kbd>Enter</kbd> search nearby
               </span>
               <span><kbd>M</kbd> messages · {showing3D ? "click another explorer to interact" : "click the message bubble above your explorer"}</span>
-              <span>{showing3D ? "Look for gold crystals and purple guides" : "Look for ✦ sparkles and character speech bubbles"}</span>
+              <span>{showing3D ? "Look for lit challenge platforms and purple guide markers" : "Look for ✦ sparkles and character speech bubbles"}</span>
             </div>
             <div className="message" role="status">
               <span className="message-icon">✦</span>

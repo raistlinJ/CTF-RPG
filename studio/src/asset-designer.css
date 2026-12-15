@@ -1,0 +1,196 @@
+dialog:has(.asset-editor) {
+  width: min(875px, 94vw);
+}
+.asset-editor,
+.asset-left,
+.asset-right,
+.asset-fields,
+.asset-colors,
+.asset-tabs,
+.asset-presets,
+.asset-actions,
+.asset-reset {
+  display: grid;
+  min-width: 0;
+  gap: 13px;
+  align-content: start;
+}
+.asset-editor {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 26px;
+}
+.asset-editor label {
+  font-weight: 520;
+  min-width: 0;
+  gap: 6px;
+  font-size: 12px;
+}
+.asset-editor select {
+  height: 37px;
+  padding: 6px 9px;
+  font-weight: 440;
+}
+.asset-editor p,
+.asset-editor small {
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.asset-stage {
+  overflow: hidden;
+  position: relative;
+  border: 1px solid #364555;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 57%, #334861, #192535 60%, #121922);
+  height: clamp(248px, 42vh, 378px);
+}
+.asset-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.asset-stage canvas:active {
+  cursor: grabbing;
+}
+.asset-stage button {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+.asset-stage span,
+.asset-stage p {
+  position: absolute;
+  bottom: 12px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #afc3d8;
+  font-size: 11px;
+  pointer-events: none;
+}
+.asset-left .row,
+.asset-reset {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.asset-tabs,
+.asset-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+.asset-tabs {
+  padding: 4px;
+  gap: 2px;
+  border-radius: 9px;
+  background: #101319;
+}
+.asset-tabs button {
+  background: none;
+  color: #aab2c2;
+  border: none;
+  padding: 6px;
+}
+.asset-tabs button.active {
+  background: #253338;
+  color: var(--mint);
+}
+.asset-presets,
+.asset-colors,
+.asset-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.asset-presets button {
+  padding: 5px 9px;
+  min-height: 29px;
+  gap: 6px;
+  font-size: 12px;
+}
+.asset-presets i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.asset-colors {
+  gap: 8px;
+  margin-top: 3px;
+}
+.asset-colors label {
+  font-size: 11px;
+  font-weight: 450;
+  color: #bec9d6;
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+.asset-colors input {
+  width: 100%;
+  min-width: 36px;
+  height: 35px;
+  border: 1px solid #535961;
+  border-radius: 7px;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  background: transparent;
+}
+.asset-colors input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.asset-colors input::-webkit-color-swatch {
+  border: 0;
+}
+.asset-actions {
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+  gap: 10px;
+  justify-content: flex-end;
+}
+.asset-actions small,
+.asset-actions p {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.asset-editor .subtle {
+  font-size: 12px;
+}
+@media (max-width: 740px) {
+  .asset-editor {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .asset-stage {
+    height: 222px;
+  }
+  .asset-actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--panel);
+    padding: 10px 0;
+  }
+  .asset-actions small {
+    width: 100%;
+  }
+  dialog:has(.asset-editor) .dialog-inner {
+    padding: 15px;
+  }
+  .asset-tabs button {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .asset-launch {
+    display: none;
+  }
+}

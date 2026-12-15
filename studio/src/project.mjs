@@ -133,10 +133,20 @@ export async function readProject(archives) {
   return { game, media };
 }
 
-export function writeProject({ game, media }, scenes, legacy = false) {
+export function writeProject(
+  { game, media },
+  scenes,
+  legacy = false,
+  designs = game.theme.studio?.designs,
+) {
   const theme = { ...game.theme };
   delete theme.studio;
-  if (!legacy) theme.studio = { version: 1, scenes };
+  if (!legacy)
+    theme.studio = {
+      version: 1,
+      scenes,
+      ...(designs && Object.keys(designs).length ? { designs } : {}),
+    };
   const manifest = strToU8(JSON.stringify({ ...game, theme }));
   checkEntrySize("game", "game.json", manifest.length);
   const entries = { "game.json": manifest };

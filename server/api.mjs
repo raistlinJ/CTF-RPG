@@ -1,3 +1,4 @@
+import { visibleDesigns } from "../lib/asset-design.mjs";
 import { importBackup } from "./backup-import.mjs";
 import { playerCompletions, sharedCompletionsSQL, unsolvedForTeamSQL, completionUsersSQL, sharedHintSpendSQL, expeditionBalanceSQL } from "./team-progress.mjs";
 import { invalidateSharedCache } from './shared-cache.mjs';
@@ -273,6 +274,9 @@ function createRequestApi({
     if (closed.size) {
       state.archivedChallenges = state.challenges.filter(c => closed.has(c.id));
       state.challenges = state.challenges.filter(c => !closed.has(c.id));
+    }
+    if (theme.studio?.designs) {
+      state.designs = visibleDesigns(theme.studio.designs, theme.characters, state.entities, state.challenges, state.activatedEntities);
     }
     return state;
   }

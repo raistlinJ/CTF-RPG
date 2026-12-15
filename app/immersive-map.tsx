@@ -12,6 +12,8 @@ export type ScenePlan = {
 };
 type Props = {
   scene: ScenePlan;
+  designs: Record<string, unknown>;
+  playerId: string;
   pos: { x: number; y: number };
   players: NearbyPlayer[];
   crowned: boolean;
@@ -45,6 +47,8 @@ export default function ImmersiveMap(props: Props) {
     canvas.current?.focus({ preventScroll: true });
   }, []);
   const layout = JSON.stringify({
+    designs: props.designs,
+    playerId: props.playerId,
     challenges: props.challenges
       .filter((c) => c.map === scene.map)
       .map(({ id, map, location, icon, iconSize }) => ({

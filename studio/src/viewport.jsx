@@ -110,6 +110,8 @@ export function Stage({
   engine,
   map,
   scene,
+  designs,
+  playerId,
   selected,
   onSelect,
   media,
@@ -166,6 +168,8 @@ export function Stage({
         engine,
         map: map.id,
         scene,
+        designs,
+        playerId,
         walk,
         editing: !walk,
         challenges: map.challenges.filter((c) => !walk || c.visibility !== "hidden"),
@@ -188,13 +192,13 @@ export function Stage({
       }
       renderer.current = null;
     };
-  }, [is3D, engine, map, scene, walk, setWalk]);
+  }, [is3D, engine, map, scene, designs, playerId, walk, setWalk]);
   useEffect(() => {
     renderer.current?.select(walk ? null : selected?.location || selected);
-  }, [selected, scene, walk, is3D]);
+  }, [selected, scene, designs, playerId, walk, is3D]);
   useEffect(() => {
     if (walk) renderer.current?.player(pos);
-  }, [pos, walk, map, scene]);
+  }, [pos, walk, map, scene, designs, playerId]);
   const direction = (i) => latest.current.onStep((i - (turn.current % 4) + 4) % 4);
   useEffect(() => {
     // Move focus off the walkthrough toggle so Enter inspects instead of exiting.

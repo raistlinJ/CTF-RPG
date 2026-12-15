@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Palette,
   Diamond,
   UserRound,
   Layers,
@@ -47,6 +48,10 @@ import { challengeDistance } from "../../lib/challenge-icon.mjs";
 import { Blueprint, Stage, types } from "./viewport.jsx";
 import "@fontsource-variable/inter/index.css";
 import "./studio.css";
+import "./asset-designer.css";
+import { designTargets } from "./designs.mjs";
+import { targetKey } from "../../lib/asset-design.mjs";
+import AssetDesigner from "./asset-designer.jsx";
 
 function runWorker(data) {
   return new Promise((resolve, reject) => {
@@ -127,10 +132,14 @@ function Studio() {
   const map = engine.mapInfo(place.map) ? maps.find((m) => m.id === place.map) : maps[0];
   const [history, setHistory] = useState(() => ({
     past: [],
-    present: maps.map((m) => m.scene),
+    present: { scenes: maps.map((m) => m.scene), designs: game.theme.studio?.designs || {} },
     future: [],
   }));
-  const scenes = history.present;
+  const { scenes, designs } = history.present;
+  const targets = useMemo(() => designTargets(game, maps), [game, maps]);
+  const [role, setRole] = useState("");
+  const [discovered, setDiscovered] = useState([]);
+
   const scene = scenes.find((s) => s.map === map.id);
   const [walk, setWalk] = useState(false),
     [selected, setSelected] = useState(null),
@@ -177,8 +186,12 @@ function Studio() {
     window.addEventListener("beforeunload", prevent);
     return () => window.removeEventListener("beforeunload", prevent);
   }, [dirty]);
-  function change(next) {
-    setHistory((h) => ({ past: [...h.past.slice(-29), h.present], present: next, future: [] }));
+  function change(next, looks = designs) {
+    setHistory((h) => ({
+      past: [...h.past.slice(-29), h.present],
+      present: { scenes: next, designs: looks },
+      future: [],
+    }));
     setDirty(true);
   }
   function patch(values) {
@@ -237,7 +250,16 @@ function Studio() {
         : demo();
       const compiled = compile(next.game);
       setProject(next);
-      setHistory({ past: [], present: compiled.maps.map((m) => m.scene), future: [] });
+      setHistory({
+        past: [],
+        present: {
+          scenes: compiled.maps.map((m) => m.scene),
+          designs: next.game.theme.studio?.designs || {},
+        },
+        future: [],
+      });
+      setRole("");
+      setDiscovered([]);
       const id = next.game.theme.world.startMap;
       setPlace({ map: id, pos: compiled.engine.mapInfo(id).spawn });
       setUnlocked([]);
@@ -261,7 +283,7 @@ function Studio() {
     setError("");
     setBusy("Packaging adventure assets…");
     try {
-      const bytes = await runWorker({ action: "save", project, scenes, legacy });
+      const bytes = await runWorker({ action: "save", project, scenes, legacy, designs });
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
       const a = document.createElement("a");
       a.href = url;
@@ -352,6 +374,21 @@ function Studio() {
     if (!near.length) setNotice("Move closer to an object to interact.");
     else setModal(near.length === 1 ? { type: "interaction", item: near[0] } : { type: "choose", near });
   }
+  function openDesigner(item) {
+    const initial = item && targetKey(item);
+    setModal({ type: "assets", initial: targets.some((t) => t.key === initial) ? initial : undefined });
+  }
+  const displayedDesigns = useMemo(
+    () =>
+      walk
+        ? Object.fromEntries(
+            Object.entries(designs).filter(
+              ([key]) => !key.startsWith("artifact:") || discovered.includes(key),
+            ),
+          )
+        : designs,
+    [designs, walk, discovered],
+  );
   const visibleMaps = maps.filter((m) => m.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const displayScene = preview?.find((s) => s.map === map.id) || scene;
   const anchor = selected && !["slot", "prop"].includes(selected.kind);
@@ -391,6 +428,10 @@ function Studio() {
           {dirty && <i title="Unexported changes" />}
         </div>
         <div className="spacer" />
+        <button className="asset-launch" disabled={!!preview} onClick={() => openDesigner(selected)}>
+          <Palette />
+          Asset designer
+        </button>
         <div className="history">
           <button
             className="square"
@@ -541,6 +582,8 @@ function Studio() {
           engine={engine}
           map={map}
           scene={displayScene}
+          designs={displayedDesigns}
+          playerId={role || targets.find((t) => t.kind === "player")?.id}
           selected={selected}
           onSelect={preview ? () => {} : select}
           media={media}
@@ -596,6 +639,10 @@ function Studio() {
                     <section>
                       <div className="eyebrow">Environment</div>
                       <h2>{map.name}</h2>
+                      <button className="wide" onClick={() => openDesigner()}>
+                        <Palette />
+                        Design characters &amp; objects
+                      </button>
                       <div className="metrics">
                         <span>
                           <Grid2X2 />
@@ -709,6 +756,12 @@ function Studio() {
                         <p>
                           <Lock /> Authored placement
                         </p>
+                        {["challenge", "artifact", "character", "spawn"].includes(selected.kind) && (
+                          <button className="wide primary" onClick={() => openDesigner(selected)}>
+                            <Palette />
+                            {selected.kind === "spawn" ? "Design player" : "Edit appearance"}
+                          </button>
+                        )}
                         <p>
                           {selected.text ||
                             selected.nodes?.find((n) => n.id === selected.startNode)?.text ||
@@ -764,6 +817,10 @@ function Studio() {
                       <WandSparkles />
                       Describe your changes
                     </h3>
+                    <button className="wide" onClick={() => openDesigner()}>
+                      <Palette />
+                      Design characters &amp; objects
+                    </button>
                     <p>Adjust the light, style and props. All gameplay locations stay fixed.</p>
                     <textarea
                       rows="6"
@@ -825,7 +882,34 @@ function Studio() {
           {notice}
         </div>
       )}
-      {modal?.type === "interaction" && <Interaction item={modal.item} close={close} />}
+      {modal?.type === "assets" && (
+        <Modal title="Asset designer" onClose={close}>
+          <AssetDesigner
+            targets={targets}
+            initial={modal.initial}
+            designs={designs}
+            ai={ai}
+            onClose={close}
+            onSettings={(initial) => setModal({ type: "config", returnTo: { type: "assets", initial } })}
+            onApply={(next, target) => {
+              if (target.kind === "player") setRole(target.id);
+              if (next !== designs) change(scenes, next);
+              close();
+              if (next !== designs) setNotice("Designs applied. Export the 3D game ZIP to keep them.");
+            }}
+          />
+        </Modal>
+      )}
+      {modal?.type === "interaction" && (
+        <Interaction
+          item={modal.item}
+          close={() => {
+            if (modal.item.kind === "artifact")
+              setDiscovered((prev) => [...new Set([...prev, targetKey(modal.item)])]);
+            close();
+          }}
+        />
+      )}
       {modal?.type === "choose" && (
         <Modal title="Choose interaction" onClose={close}>
           {modal.near.map((item) => (
@@ -971,7 +1055,7 @@ function Studio() {
             onClose={close}
             onSaved={(next) => {
               setAi(next);
-              close();
+              setModal(modal.returnTo || null);
               setNotice("Model settings saved.");
             }}
           />

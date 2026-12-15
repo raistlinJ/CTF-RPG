@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { planWithAI, testConnection, listModels, ProviderError } from "./providers.mjs";
+import { designWithAI, planWithAI, testConnection, listModels, ProviderError } from "./providers.mjs";
 import { settingsStore } from "./settings.mjs";
 
 const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
@@ -15,9 +15,10 @@ export function createApi(env) {
       res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(JSON.stringify(data));
     };
-    const match = /^\/api\/studio\/(status|settings|models|test|plan)$/.exec(req.url);
+    const match = /^\/api\/studio\/(status|settings|models|test|plan|design)$/.exec(req.url);
     if (!match) return next();
     const action = match[1];
+    const generation = action === "plan" || action === "design";
     if (!localHost.test(req.headers.host || ""))
       return send(403, { error: "Open Studio on localhost." });
     if (req.method === "GET" && action === "status") return send(200, store.status());
@@ -29,7 +30,7 @@ export function createApi(env) {
     )
       return send(403, { error: "Same-origin JSON requests only." });
     if (action === "status") return send(405, { error: "Use GET for status." });
-    if (action === "plan") {
+    if (generation) {
       if (!store.status().enabled)
         return send(503, { error: "Choose a model in Model settings first." });
       if (generating) return send(429, { error: "Another scene is being generated." });
@@ -47,6 +48,7 @@ export function createApi(env) {
       const data = JSON.parse(text);
       if (action === "plan")
         return send(200, await planWithAI(data, store.active(), undefined, abort.signal));
+      if (action === "design") return send(200, await designWithAI(data, store.active(), abort.signal));
       const draft = store.draft(data, action !== "models");
       if (action === "settings") return send(200, store.save(draft));
       const config = store.resolve(draft);
@@ -56,8 +58,7 @@ export function createApi(env) {
     } catch (e) {
       if (e.name === "ZodError" || e instanceof SyntaxError)
         return send(400, {
-          error:
-            action === "plan" ? "Invalid scene brief." : "Check the provider, URL, key and model ID.",
+          error: generation ? "Invalid design request." : "Check the provider, URL, key and model ID.",
         });
       if (e instanceof ProviderError) return send(400, { error: e.message });
       if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ISSUER/.test(e.code || ""))
@@ -69,7 +70,7 @@ export function createApi(env) {
         error: "Could not reach the model provider. Check the URL and network connection.",
       });
     } finally {
-      if (action === "plan") generating = false;
+      if (generation) generating = false;
     }
   };
 }

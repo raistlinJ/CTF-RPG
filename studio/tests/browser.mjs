@@ -37,7 +37,17 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
       res.setHeader("Content-Type", "application/json");
       res.end(
         JSON.stringify({
-          choices: [{ message: { content: JSON.stringify({ ...input.current, palette: "moss" }) } }],
+          choices: [
+            {
+              message: {
+                content: JSON.stringify(
+                  input.items
+                    ? { looks: input.items.map((item) => ({ ...item.current, accent: "#fc9374" })) }
+                    : { ...input.current, palette: "moss" },
+                ),
+              },
+            },
+          ],
         }),
       );
     }),
@@ -111,7 +121,39 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
   assert.equal(calls.length, 1);
   assert.equal(calls[0].authorization, "Bearer test-key");
   assert.ok(!JSON.stringify(calls[0].input).includes("Memory search"));
+  await click("Asset designer");
+  await click("Fill 15 missing designs offline");
+  await click("Apply changes");
+  await page.locator("button[title=Undo]").click();
+  await click("Asset designer");
+  await click("Design with AI");
+  await page.locator(".asset-right select").selectOption("world");
+  await page.locator(".asset-right textarea").fill("Add coral highlights");
+  await click("Preview 15 designs");
+  await page.getByText(/Preview ready/).waitFor();
+  await click("Customize");
+  const target = page.locator(".asset-left select");
+  await target.selectOption("character:guide");
+  await click("Analyst");
+  await target.selectOption("challenge:station-2");
+  await page.getByRole("combobox", { name: "Model", exact: true }).selectOption("workstation");
+  await click("Apply changes");
+  assert.equal(calls.length, 3);
+  assert.ok(!JSON.stringify(calls.slice(1)).includes("Mara"));
+  await page.locator("button[title=Undo]").click();
+  await page.locator("button[title=Redo]").click();
+  await click("Walk through");
+  await page.keyboard.press("d");
+  await button("Enter Memory search").waitFor();
+  await page.keyboard.press("Enter");
+  await click("Continue exploring");
+  await click("Exit preview");
   const enhanced = await readProject([await readFile(await save())]);
+  const designs = enhanced.game.theme.studio.designs;
+  assert.equal(Object.keys(designs).length, 15);
+  assert.equal(designs["player:web"].accent, "#fc9374");
+  assert.equal(designs["character:guide"].equipment, "tablet");
+  assert.equal(designs["challenge:station-2"].model, "workstation");
   assert.equal(enhanced.game.theme.studio.scenes[0].palette, "moss");
 
   const pair = ["theme", "content"].map((k) =>

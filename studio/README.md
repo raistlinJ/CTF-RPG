@@ -26,6 +26,16 @@ For development use `npm --prefix studio run dev` and open the local URL it prin
 5. Choose **Export → Download 3D game ZIP**. The ZIP is also your editable project. Save before closing the tab. The project stays in browser memory and includes private challenge answers. Keep exports with trusted organizers.
 6. On a test server running this branch, import the game ZIP through **Import & backup**. The normal game import checks for existing player appearances and grading conflicts still apply. In the game, select **Third-person 3D**, then press **Enter** to search or use **Search nearby**. Switching views preserves location and progress. Older CTF-RPG versions can use **Download classic ZIP without 3D**.
 
+## Design characters and interactive objects
+
+1. Open **Asset designer**, or select an object in **Scene objects** and choose **Edit appearance**. Select **Player spawn** to edit player roles. On narrow screens, open the inspector and choose **Design characters & objects**.
+2. Choose a role or object in **Game asset**. Drag the preview to rotate, scroll to zoom and use **Customize** to choose clothing, hair, expression, proportions, accessories, equipment, idle movement and colors. For objects choose a model, motion, orientation and colors. Players use the saved 3D design for their existing hero across rooms.
+3. Use **Apply suggestion** for the displayed proposal, or **Fill missing designs offline** to propose designs for the rest of the adventure. Studio matches object names to presets locally. It preserves existing designs when filling gaps. **Use original** removes a custom appearance and restores the game’s built-in marker or avatar.
+4. Under **Design with AI**, choose a single asset, every asset in its category, or the entire cast and all interactive objects. Try “Dress researchers in white coats with teal badges. Use slate equipment with matching teal screens.” The whole-game option replaces prior designs with a coordinated set based on local suggestions. It groups similar assets and requests up to six designs at a time. The model receives the instruction, generic categories and appearance settings. Names, IDs, dialogue, flags and game files stay local.
+5. Review starred assets in the dropdown and adjust any proposal by hand. **Cancel** discards all drafts. **Apply changes** records the batch as one undo step. Export a **3D game ZIP** to save.
+
+Appearance changes have no effect on grading, collision, dialogue or interaction distances. Lit platforms identify challenges. Boss models keep their original footprint. Hidden artifacts appear in the editor, then in the walkthrough after inspection and in the game after activation. Classic 2D sprites and original media are unchanged.
+
 ## Optional AI designer
 
 Offline generation works without an API key. To enable model-assisted scenery, open **AI designer → Model settings**.
@@ -46,8 +56,8 @@ The selected model must return a JSON scene as text. Studio allows one retry for
 
 ## Format and limitations
 
-- The game ZIP retains the standard `quest-game` manifest. Its optional `theme.studio` field stores version 1, a scene per map, preset palettes, brightness and placements from seven built-in procedural props. Gameplay rules, characters, artwork, music, videos and bundled files remain in their original game fields. Legacy export omits the Studio field.
-- 3D scenes use stylized models. The editor derives geometry from authored tiles and obstacles. It does not reconstruct meshes from background art. The AI can arrange scenery and lighting within these constraints. It cannot add scripts, change objectives or place obstacles on walkable paths.
+- The game ZIP retains the standard `quest-game` manifest. Its optional `theme.studio` field stores version 1, a scene per map, preset palettes, brightness and placements from seven built-in scenery props. Optional `designs` entries identify player roles, characters, challenges, bosses and hidden artifacts by type and ID. Gameplay rules, characters, artwork, music, videos and bundled files remain in their original game fields. Legacy export omits the Studio field.
+- 3D scenes use stylized models. The editor derives geometry from authored tiles and obstacles. It does not reconstruct meshes from background art. The AI can arrange scenery and lighting or configure the built-in character and object models. It cannot add scripts, change objectives or place obstacles on walkable paths.
 - Route checks use each room’s spawn, travel links, keys, incantations, interaction distances and prerequisites. They assume all dialogue endings and available rewards can be obtained. They do not simulate mutually exclusive choices, live solve limits, individual account state or access to external VM files. Test the finished game before an event.
 - Changes move between Studio and the game through exports. There is no live synchronization. If the map layout changes, reimport the latest game export and review its scenes. Props that no longer fit are filtered out.
 
