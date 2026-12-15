@@ -96,7 +96,7 @@ export default function ImmersiveMap(props: Props) {
       runtime.current = null;
     };
   }, [scene, layout]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     runtime.current?.player(pos, players, crowned);
   }, [pos, players, crowned]);
   return (

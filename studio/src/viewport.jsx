@@ -24,6 +24,8 @@ import { palettes, key } from "../../lib/studio-scene.mjs";
 import { entityInInteractionRange } from "../../lib/non-player-entities.mjs";
 import { challengeDistance } from "../../lib/challenge-icon.mjs";
 
+const WALK_INTERVAL = 178;
+
 export const types = {
   challenge: ["Challenge", Diamond, "#ffbd60"],
   character: ["Character", UserRound, "#c79aff"],
@@ -130,13 +132,13 @@ export function Stage({
     view = useRef(null),
     walkView = useRef(null),
     turn = useRef(0);
+  const pos = place.pos;
   const latest = useRef(null);
   useLayoutEffect(() => {
-    latest.current = { onStep, onInteract, onNotice, onSelect };
+    latest.current = { onStep, onInteract, onNotice, onSelect, pos };
   });
   const [failed, setFailed] = useState(false);
   const is3D = walk || mode === "3d";
-  const pos = place.pos;
   const nearby = walk
     ? map.anchors.filter((a) =>
         a.kind === "challenge"
@@ -173,6 +175,7 @@ export function Stage({
         designs,
         playerId,
         walk,
+        stepInterval: WALK_INTERVAL,
         editing: !walk,
         challenges: map.challenges.filter((c) => !walk || c.visibility !== "hidden"),
         entities: map.entities,
@@ -182,6 +185,7 @@ export function Stage({
         onError: fail,
       });
       renderer.current = r;
+      if (walk) r.player(latest.current.pos);
     } catch (e) {
       console.error(e);
       fail();
@@ -198,9 +202,9 @@ export function Stage({
   useEffect(() => {
     renderer.current?.select(walk ? null : selected?.location || selected);
   }, [selected, scene, designs, playerId, walk, is3D]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (walk) renderer.current?.player(pos);
-  }, [pos, walk, map, scene, designs, playerId]);
+  }, [pos, walk]);
   const direction = (i) => latest.current.onStep((i - (turn.current % 4) + 4) % 4);
   useEffect(() => {
     // Move focus off the walkthrough toggle so Enter inspects instead of exiting.
@@ -238,7 +242,7 @@ export function Stage({
       if (timer) clearInterval(timer);
       held = k;
       direction(i);
-      timer = setInterval(() => direction(i), 178);
+      timer = setInterval(() => direction(i), WALK_INTERVAL);
     };
     let held, timer;
     const stop = () => {
