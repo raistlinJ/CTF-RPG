@@ -22,9 +22,11 @@ For development use `npm --prefix studio run dev` and open the local URL it prin
 1. In the game administrator’s **Import & backup** page, export the game with its world, challenges and assets. Keep a copy of that ZIP. A full server backup includes accounts and is rejected by Studio.
 2. Click **Import** in Studio. Select the game ZIP, or select the matching theme and challenge content ZIPs together. Existing scenes reopen for editing. New scenes are built locally.
 3. Switch between **Blueprint** and **3D view**. Drag to orbit, Shift-drag to pan and scroll to zoom. Click an obstacle tile to place or rotate scenery. Choose **Generate** for one room or the entire adventure. Review the rooms before applying. The editor retains 30 undo steps.
-4. Inspect route warnings and choose **Walk through**. Drag to turn, move with WASD or arrow keys, press **Enter** to inspect a nearby challenge or talk to a character, and press **Esc** to leave. Lock bypasses stay in the preview. This is an author walkthrough with no grading or score changes.
+4. Inspect route warnings and choose **Walk through**. Drag to turn, scroll to zoom, move with WASD or arrow keys, press **Enter** to inspect a nearby challenge or talk to a character, and press **Esc** to leave. Lock bypasses stay in the preview. This is an author walkthrough with no grading or score changes.
 5. Choose **Export → Download 3D game ZIP**. The ZIP is also your editable project. Save before closing the tab. The project stays in browser memory and includes private challenge answers. Keep exports with trusted organizers.
 6. On a test server running this branch, import the game ZIP through **Import & backup**. The normal game import checks for existing player appearances and grading conflicts still apply. In the game, select **Third-person 3D**, then press **Enter** to search or use **Search nearby**. Switching views preserves location and progress. Older CTF-RPG versions can use **Download classic ZIP without 3D**.
+
+In both the walkthrough and the third-person game, objects between you and the camera fade so you can see your character. The camera eases closer to clear tall obstacles and returns to your chosen zoom as the view clears. Faded objects still follow the same collision and interaction rules.
 
 ## Design characters and interactive objects
 

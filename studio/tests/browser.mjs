@@ -74,6 +74,8 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
   };
   await page.goto(url);
   await click("Walk through");
+  await page.locator(".stage canvas").hover();
+  await page.mouse.wheel(0, -100);
   await page.keyboard.press("d");
   await button("Enter Memory search").waitFor();
   await page.keyboard.press("e");

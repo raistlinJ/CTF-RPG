@@ -128,6 +128,7 @@ export function Stage({
   const canvas = useRef(null),
     renderer = useRef(null),
     view = useRef(null),
+    walkView = useRef(null),
     turn = useRef(0);
   const latest = useRef(null);
   useLayoutEffect(() => {
@@ -155,6 +156,7 @@ export function Stage({
     return () => URL.revokeObjectURL(url);
   }, [is3D, map, media]);
   useEffect(() => {
+    if (!walk) walkView.current = null;
     if (!is3D) return;
     const fail = () => {
       setWalk(false);
@@ -174,20 +176,20 @@ export function Stage({
         editing: !walk,
         challenges: map.challenges.filter((c) => !walk || c.visibility !== "hidden"),
         entities: map.entities,
-        initialView: !walk && view.current?.id === map.id ? view.current.view : null,
+        initialView: walk ? walkView.current : view.current?.id === map.id ? view.current.view : null,
         onSelect: (item) => latest.current.onSelect(item),
         onTurn: (n) => (turn.current = n),
         onError: fail,
       });
       renderer.current = r;
-      if (walk) turn.current = 0;
     } catch (e) {
       console.error(e);
       fail();
     }
     return () => {
       if (r) {
-        if (!walk) view.current = { id: map.id, view: r.view() };
+        if (walk) walkView.current = r.view();
+        else view.current = { id: map.id, view: r.view() };
         r.destroy();
       }
       renderer.current = null;
@@ -378,7 +380,7 @@ export function Stage({
                 <kbd>Enter</kbd> {nearby.length > 1 ? "Choose interaction" : nearby[0].name}
               </button>
             )}
-            <span>WASD to move · Drag to look · Enter to inspect · Esc to exit</span>
+            <span>WASD to move · Drag to look · Scroll to zoom · Enter to inspect · Esc to exit</span>
           </div>
         </>
       )}

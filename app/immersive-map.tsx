@@ -37,7 +37,9 @@ type Props = {
 export default function ImmersiveMap(props: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
-  const runtime = useRef<ReturnType<typeof import("@/lib/scene-renderer.mjs").renderRoom> | null>(null);
+  type Runtime = ReturnType<typeof import("@/lib/scene-renderer.mjs").renderRoom>;
+  const runtime = useRef<Runtime | null>(null);
+  const lastView = useRef<ReturnType<Runtime["view"]> | null>(null);
   useLayoutEffect(() => {
     latest.current = props;
   });
@@ -63,7 +65,7 @@ export default function ImmersiveMap(props: Props) {
   });
   useEffect(() => {
     let live = true;
-    latest.current.onTurn(0);
+    if (!lastView.current) latest.current.onTurn(0);
     void import("@/lib/scene-renderer.mjs")
       .then(({ renderRoom }) => {
         if (!live || !canvas.current) return;
@@ -73,6 +75,7 @@ export default function ImmersiveMap(props: Props) {
           map: scene.map,
           scene,
           walk: true,
+          initialView: lastView.current,
           onTurn: (turn: number) => latest.current.onTurn(turn),
           onPlayer: (name: string) => {
             const player = latest.current.players.find((p) => p.username === name);
@@ -88,6 +91,7 @@ export default function ImmersiveMap(props: Props) {
       });
     return () => {
       live = false;
+      if (runtime.current) lastView.current = runtime.current.view();
       runtime.current?.destroy();
       runtime.current = null;
     };
