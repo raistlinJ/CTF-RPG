@@ -345,12 +345,20 @@ test("student branch packs import JA and Story routes with videos, locks, and hi
   const hub = world.startMap;
   const links = world.transports.filter(link => link.map === hub);
   const branchNames = { MK: "MK", AA: "AA", JM: "JM", HT: "HT", AY: "AY", JA: "JA", MSC: "Misc" };
-  assert.equal(world.maps.length, 65);
-  assert.equal(world.transports.length, 64);
+  assert.equal(world.maps.length, 57);
+  assert.equal(world.transports.length, 56);
   assert.equal(world.maps.filter(map => map.id.startsWith("ja-")).length, 5);
   assert.equal(world.transports.filter(link => link.map === "ja-orbital-station" && link.lock?.type === "key").length, 3);
   assert.equal(world.entities.filter(entity => entity.map.startsWith("ja-")).length, 5);
   const packedTheme = parse(strFromU8(unzipSync(readFileSync("theme-packs/student-branches-theme.zip"))["theme.yaml"]));
+  // The public config omits locked entities, including the Story parcel tag.
+  const fullWorld = createWorld(packedTheme.world);
+  const hidden = packedTheme.world.entities.filter(entity => entity.invisible);
+  assert.ok(hidden.some(entity => entity.id === "story-parcel-tag"));
+  for (const entity of hidden) {
+    const {x, y} = entity.location;
+    assert.ok(fullWorld.canPlaceChallenge(entity.map, x, y), `${entity.name} needs a reachable search tile`);
+  }
   assert.deepEqual(packedTheme.world.entities.find(entity => entity.id === "ja-frost-cache").dependsOn, ["npe:ja-rocket:briefing"]);
   assert.deepEqual(packedTheme.world.entities.find(entity => entity.id === "ja-snowflake-cache").dependsOn, ["npe:ja-strange:briefing"]);
   assert.deepEqual(packedTheme.world.entities.find(entity => entity.id === "story-star-sigil").dependsOn, ["npe:story-surfer:briefing"]);
@@ -375,10 +383,14 @@ test("student branch packs import JA and Story routes with videos, locks, and hi
     const name = branchNames[entrance.label];
     assert.ok(engine.mapName(branch.map).startsWith(`${name} `));
     const destinations = world.transports.filter(link => link.map === branch.map);
-    assert.equal(destinations.length, entrance.label === "JA" ? 4 : 8);
-    for (const [index, link] of destinations.entries()) {
+    const labels = {
+      JA: ["JA1", "JA2", "JA3", "JA4"],
+      JM: ["LAB", "LMO"],
+      HT: ["HT1", "HT2", "HT3", "HT4", "HT6", "HT7"],
+    }[entrance.label] ?? Array.from({length: 8}, (_, i) => `${entrance.label.slice(0, 2)}${i + 1}`);
+    assert.deepEqual(destinations.map(link => link.label), labels);
+    for (const link of destinations) {
       const destination = enter(link, branch.travel);
-      assert.equal(link.label, `${entrance.label.slice(0, 2)}${index + 1}`);
       assert.ok(engine.mapName(destination.map).startsWith(`${name} `));
       const { x, y } = destination.pos;
       const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) =>

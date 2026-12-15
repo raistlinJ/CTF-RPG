@@ -17,7 +17,14 @@ const destinations = [
   ["orbital-labs", 30],
   ["mountain-observatory", 34],
 ];
-const jaRooms = new Set(["latverian-offices", "royal-archives", "service-tunnels", "orbital-labs"]);
+// Preserve door numbers used in the authored directions when retiring rooms.
+const branchRooms = {
+  ja: destinations.filter(([id]) => ["latverian-offices", "royal-archives", "service-tunnels", "orbital-labs"].includes(id)),
+  jm: [["orbital-labs", 17, "LAB"], ["mountain-observatory", 22, "LMO"]],
+  ht: destinations
+    .map(([id, x], i) => [id, x, `HT${i + 1}`])
+    .filter(([id]) => !["service-tunnels", "mountain-observatory"].includes(id)),
+};
 const maps = [hub];
 const transports = [];
 const soundByMap = { [hub.id]: source.sounds.maps[hub.id] ?? null };
@@ -29,13 +36,13 @@ for (const [branchIndex, { name, label }] of branches.entries()) {
   soundByMap[branchId] = source.sounds.maps[branch.id] ?? null;
   transports.push({ id: `${prefix}-entrance`, map: hub.id, location: { x: 10 + 4 * branchIndex, y: 18 }, to: branchId, label });
 
-  const branchDestinations = prefix === "ja" ? destinations.filter(([id]) => jaRooms.has(id)) : destinations;
-  for (const [index, [sourceId, x]] of branchDestinations.entries()) {
+  const branchDestinations = branchRooms[prefix] ?? destinations;
+  for (const [index, [sourceId, x, doorLabel]] of branchDestinations.entries()) {
     const map = source.world.maps.find(map => map.id === sourceId);
     const id = `${prefix}-${sourceId}`;
     maps.push({ ...map, id, name: `${name} ${map.name}` });
     soundByMap[id] = source.sounds.maps[sourceId] ?? null;
-    transports.push({ id: `${id}-entrance`, map: branchId, location: { x, y: 12 }, to: id, label: `${label.slice(0, 2)}${index + 1}` });
+    transports.push({ id: `${id}-entrance`, map: branchId, location: { x, y: 12 }, to: id, label: doorLabel ?? `${label.slice(0, 2)}${index + 1}` });
   }
 }
 
@@ -116,7 +123,11 @@ const storyStops = [
 for (const [sourceId, name] of storyStops) {
   const original = source.world.maps.find(map => map.id === sourceId);
   const id = `story-${sourceId}`;
-  ja.maps.push({ ...original, id, name: `Story · ${name}` });
+  const room = { ...original, id, name: `Story · ${name}` };
+  // Hidden interactions require standing on the exact tile. Only change the Story copy.
+  if (id === "story-parcel-depot" && !room.ground.some(([x, y]) => x === 8 && y === 18))
+    room.ground = [...room.ground, [8, 18]];
+  ja.maps.push(room);
   studentBranches.sounds.maps[id] = source.sounds.maps[sourceId] ?? null;
 }
 ja.transports.push(

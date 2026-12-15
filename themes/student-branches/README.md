@@ -4,7 +4,7 @@ The **Student Developer Branches** paired content pack includes 25 JA challenges
 
 ## Install and evidence
 
-Import `theme-packs/student-branches-theme.zip` with `theme-packs/student-branches-content.zip` as the matching content pack. JA keeps the five rooms used by its challenge route; its four empty side rooms and doors are removed. The other six student branches remain empty. The content pack includes the Story videos. Evidence files are supplied separately for the Kali VM and are not attached to the challenges.
+Import `theme-packs/student-branches-theme.zip` with `theme-packs/student-branches-content.zip` as the matching content pack. The starter layout has 57 maps. JM keeps LAB and LMO. HT keeps HT1–HT4, HT6 and HT7 so existing directions still work. JA has five rooms. Only JA and Story have challenge content in this starter pack. Use a game ZIP from the running installation to preserve the other branches’ authored activities. The content pack includes the Story videos. Evidence files are supplied separately for the Kali VM and are not attached to the challenges.
 
 To copy the evidence to the separate Kali VM, transfer `theme-packs/student-branches-evidence.zip` and extract it with:
 
