@@ -21,7 +21,7 @@ import { byteRange } from "./byte-range.mjs";
 import { inventoryState, accessibleMaps, unlockTransport } from "./inventory.mjs";
 import { publicTheme, emptyInventory, rewardsAfterHints, normalizeIncantation } from "../lib/inventory.mjs";
 import { hintAdjustedRewardsSQL, hintAdjustedRewardsBindings, hintRewardAvailabilitySQL, normalizedHintRewardCost, deferredHintCostSQL, playerHints } from "./hint-rewards.mjs";
-import { challengeSettings, visibleChallenges, handleChallengeSettings } from "./challenge-visibility.mjs";
+import { challengeSettings, visibleChallenges, handleChallengeSettings, challengeSolveCounts, limitReached, solveAvailableSQL, solveCount, studentSolveCount, configuredAdmins } from "./challenge-visibility.mjs";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import {
   scoreboardSettings,
@@ -173,9 +173,13 @@ function createRequestApi({
     const maps = accessibleMaps(theme, items.unlockedTransports, startMap);
     const solvedIds = new Set(completions.map(r => r.challenge));
     const milestones = await playerMilestones(db, userId, [...solvedIds]);
-    const expedition = admin ? current.challenges : settings.visibility === "admins" ? [] : current.challenges.filter(c => c.visibility !== "hidden");
-    const challenges = visibleChallenges(current.challenges, settings, admin, milestones).filter(c => admin || maps.has(c.map) || solvedIds.has(c.id));
-    const solveCounts = (await db.prepare("SELECT challenge,COUNT(*) AS count FROM solved GROUP BY challenge").bind().all()).results;
+    const counts = await challengeSolveCounts(db, config);
+    const closed = new Set(admin ? [] : current.challenges.filter(c => limitReached(c, counts)).map(c => c.id));
+    const expedition = admin ? current.challenges : settings.visibility === "admins" ? [] : current.challenges.filter(c => c.visibility !== "hidden" && (solvedIds.has(c.id) || !closed.has(c.id)));
+    // Winners retain their journal, cutscenes and earned rewards, but no map marker.
+    const challenges = visibleChallenges(current.challenges, settings, admin, milestones)
+      .filter(c => admin || solvedIds.has(c.id) || (!closed.has(c.id) && maps.has(c.map)));
+
     const purchases = await playerHints(db, userId);
     const responses = (
       await db
@@ -186,7 +190,7 @@ function createRequestApi({
     const cutscenes = (await db.prepare("SELECT challenge,phase FROM challenge_cutscenes WHERE user=?").bind(userId).all()).results;
     const membership = await db.prepare("SELECT team FROM team_members WHERE user=?").bind(userId).first();
     const expeditionComplete = expedition.length > 0 && expedition.every(c => solvedIds.has(c.id));
-    return {
+    const state = {
       ...items,
       entities: (theme.world.entities || []).filter(e => admin || entityUnlocked(e, milestones) && maps.has(e.map)).map(publicEntity),
       activatedEntities: [...milestones].filter(id => id.startsWith("npe:") && !id.includes(":", 4)).map(id => id.slice(4)),
@@ -201,7 +205,7 @@ function createRequestApi({
         const rewards = rewardsByChallenge[c.id] || (response ? JSON.parse(response.rewards_payload) : rewardsAfterHints(c.rewards || emptyInventory(), bought.map(p => JSON.parse(p.reward_cost))));
         return {
           id: c.id,
-          solveCount: solveCounts.find((r) => r.challenge === c.id)?.count || 0,
+          solveCount: solveCount(c, counts),
           grading: response ? "manual" : c.grading || "automatic",
           submission: response
             ? {
@@ -266,6 +270,11 @@ function createRequestApi({
       solved: completions.map((r) => r.challenge),
       score,
     };
+    if (closed.size) {
+      state.archivedChallenges = state.challenges.filter(c => closed.has(c.id));
+      state.challenges = state.challenges.filter(c => !closed.has(c.id));
+    }
+    return state;
   }
   async function dispatch(req) {
     const path = new URL(req.url).pathname,
@@ -320,7 +329,7 @@ function createRequestApi({
       });
     }
     if (path === "/api/admin/review")
-      return handleReview(req, { db, user, platformAdmin });
+      return handleReview(req, { db, user, platformAdmin, catalog, config });
     if (path === "/api/admin/maps") {
       const u = await user(req);
       if (!platformAdmin && u?.role !== "admin")
@@ -913,7 +922,9 @@ function createRequestApi({
               "Cache-Control": "no-store",
             },
           });
-        return json({ ...current, theme, themeRevision });
+        const counts = await challengeSolveCounts(db, config);
+        const studentSolves = Object.fromEntries(current.challenges.map(c => [c.id, counts.get(c.id)?.students ?? 0]));
+        return json({ ...current, theme, themeRevision, studentSolves });
       }
       if (method === "POST") {
         const body = await req.json();
@@ -1116,6 +1127,12 @@ function createRequestApi({
         if (!c) return json({ error: "Unknown challenge." }, 400);
         const items = await inventoryState(db,u.id,theme);
         if (!admin && !accessibleMaps(theme,items.unlockedTransports,u.spawn.map).has(c.map) && !completions.some(r => r.challenge === c.id)) return json({error:"Unlock a route to this map before opening its challenges."},403);
+        const reviewing = completions.some(r => r.challenge === c.id) &&
+          ["review-answer", "cutscene", "discover"].includes(action);
+        const limited = !admin && !reviewing && c.maxSolves > 0;
+        const admins = limited ? configuredAdmins(config) : null;
+        if (limited && await studentSolveCount(db, c.id, admins) >= c.maxSolves)
+          return json({error: "This challenge has reached its solve limit."}, 409);
         if (action === "review-answer") {
           // Reveal the recorded answer for this team completion, never accepted flags.
           const review = await db.prepare(`SELECT COALESCE(
@@ -1126,8 +1143,11 @@ function createRequestApi({
           return json({answer:review.answer});
         }
         // Catalog and visibility revisions guard writes against a graph changed mid-request.
-        const gate = "COALESCE((SELECT revision FROM challenge_catalog WHERE id='active'),0)=? AND COALESCE((SELECT revision FROM challenge_settings WHERE id='active'),0)=? AND COALESCE((SELECT revision FROM theme_catalog WHERE id='active'),0)=?";
-        const versions = [current.revision, settings.revision, themeRevision];
+        const revisionGate = "COALESCE((SELECT revision FROM challenge_catalog WHERE id='active'),0)=? AND COALESCE((SELECT revision FROM challenge_settings WHERE id='active'),0)=? AND COALESCE((SELECT revision FROM theme_catalog WHERE id='active'),0)=?";
+        const revisions = [current.revision, settings.revision, themeRevision];
+        // Check again inside each write. Two teams can read the last open slot at once.
+        const gate = limited ? `${revisionGate} AND ${solveAvailableSQL}` : revisionGate;
+        const versions = limited ? [...revisions, c.id, admins, c.maxSolves] : revisions;
         const changed = () => json({ error: "Challenges changed. Refresh before continuing." }, 409);
         if (action === "cutscene") {
           if (!["discovery", "solve"].includes(phase) || (replay !== undefined && typeof replay !== "boolean")) return json({error:"Choose a discovery or solve cutscene."},400);
@@ -1243,7 +1263,8 @@ function createRequestApi({
         const results = await db.batch([attempt, db.prepare(`INSERT OR IGNORE INTO solved(user,challenge,points)
           SELECT ?,?,MAX(0,?-${deferredHintCostSQL}) WHERE ${unsolvedForTeamSQL} AND ${gate}`)
           .bind(u.id,c.id,c.points,u.id,c.id,u.id,c.id,...versions),
-          db.prepare(`INSERT OR IGNORE INTO earned_rewards(user,challenge,payload) SELECT user,challenge,${hintAdjustedRewardsSQL} FROM solved WHERE user=? AND challenge=? AND ${gate}`).bind(...hintAdjustedRewardsBindings(c.rewards,u.id,c.id),u.id,c.id,...versions)]);
+          // The final solver filled the last slot in the preceding statement.
+          db.prepare(`INSERT OR IGNORE INTO earned_rewards(user,challenge,payload) SELECT user,challenge,${hintAdjustedRewardsSQL} FROM solved WHERE user=? AND challenge=? AND ${revisionGate}`).bind(...hintAdjustedRewardsBindings(c.rewards,u.id,c.id),u.id,c.id,...revisions)]);
         if (!(results[0].meta?.changes ?? results[0].changes)) return changed();
         const award = (await playerCompletions(db, u.id)).find(r => r.challenge === c.id);
         return json({

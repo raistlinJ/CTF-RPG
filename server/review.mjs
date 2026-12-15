@@ -1,4 +1,5 @@
 import { unsolvedForTeamSQL } from "./team-progress.mjs";
+import { configuredAdmins, studentSQL, solveAvailableSQL } from "./challenge-visibility.mjs";
 const reply = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 export async function gradingCompatible(db, current, next) {
@@ -44,7 +45,7 @@ export async function gradingCompatible(db, current, next) {
       );
   }
 }
-export async function handleReview(req, { db, user, platformAdmin }) {
+export async function handleReview(req, { db, user, platformAdmin, catalog, config }) {
   const u = await user(req);
   if (!platformAdmin && u?.role !== "admin")
     return reply({ error: "Administrator access required." }, u ? 403 : 401);
@@ -140,10 +141,21 @@ export async function handleReview(req, { db, user, platformAdmin }) {
       },
       400,
     );
+  // Only the first grade creates a completion. Guard the grade itself so a
+  // losing concurrent review cannot leave a grade without a matching award.
+  const current = await catalog();
+  const maxSolves = current.challenges.find(c => c.id === challenge)?.maxSolves;
+  const limited = maxSolves > 0;
+  const admins = limited ? configuredAdmins(config) : null;
+  const capacity = limited
+    ? `AND (EXISTS(SELECT 1 FROM students u WHERE u.id=? AND NOT (${studentSQL})) OR NOT (${unsolvedForTeamSQL}) OR ${solveAvailableSQL})`
+    : "";
   const results = await db.batch([
     db
       .prepare(
-        "UPDATE written_responses SET grade=?,feedback=?,reviewer=?,graded_at=?,revision=revision+1 WHERE user=? AND challenge=? AND revision=?",
+        `UPDATE written_responses SET grade=?,feedback=?,reviewer=?,graded_at=?,revision=revision+1
+         WHERE user=? AND challenge=? AND revision=?
+         AND COALESCE((SELECT revision FROM challenge_catalog WHERE id='active'),0)=? ${capacity}`,
       )
       .bind(
         grade,
@@ -153,6 +165,8 @@ export async function handleReview(req, { db, user, platformAdmin }) {
         owner,
         challenge,
         revision,
+        current.revision,
+        ...(limited ? [owner, admins, owner, challenge, challenge, admins, maxSolves] : []),
       ),
     db
       .prepare(
@@ -165,7 +179,8 @@ export async function handleReview(req, { db, user, platformAdmin }) {
     return reply(
       {
         error:
-          "This response changed while you were reviewing it. Refresh before grading.",
+          limited ? "The solve limit was reached or the response changed. Refresh before grading."
+            : "This response or challenge changed while you were reviewing it. Refresh before grading.",
       },
       409,
     );

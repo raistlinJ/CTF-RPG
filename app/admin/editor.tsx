@@ -54,6 +54,7 @@ type Definition = {
   flagRules?: {value:string;caseSensitive:boolean}[];
   ctfd?: Record<string,unknown>;
   visibility: "hidden" | "visible";
+  maxSolves?: number;
   grading: "automatic" | "manual";
   caseSensitive: boolean;
   points: number;
@@ -89,6 +90,7 @@ const fresh = (map = "town", x = 18, y = 20): Draft => ({
   flagsText: "",
   dependsOn: [],
   visibility: "visible",
+  maxSolves: 0,
   grading: "automatic",
   caseSensitive: false,
   points: 100,
@@ -102,6 +104,7 @@ const toDraft = (c: Definition): Draft => ({
   ...c,
   dependsOn: c.dependsOn || [],
   visibility: c.visibility || "visible",
+  maxSolves: c.maxSolves ?? 0,
   grading: c.grading || "automatic",
   discoveryVideo: c.discoveryVideo || null,
   solveVideo: c.solveVideo || null,
@@ -134,6 +137,9 @@ export default function Admin() {
     [username, setUsername] = useState(""),
     [password, setPassword] = useState(""),
     [firstHero, setFirstHero] = useState("web");
+  const [studentSolves, setStudentSolves] = useState<Record<string, number>>({});
+  const atLimit = (c: Pick<Definition, "id" | "maxSolves">) =>
+    !!c.maxSolves && (studentSolves[c.id] ?? 0) >= c.maxSolves;
   const [editorPanel, setEditorPanel] = useState("challenge");
   const [themeRevision, setThemeRevision] = useState(0);
   const [mapEntities, setMapEntities] = useState<(EntitySummary & {dependsOn?: string[]})[]>([]);
@@ -207,6 +213,7 @@ export default function Admin() {
     const r = await fetch("/api/admin/challenges");
     const d = (await r.json()) as {
       challenges: Definition[];
+      studentSolves?: Record<string, number>;
       revision: number;
       themeRevision: number;
       theme: { world: typeof activeWorld & { entities?: EntitySummary[] }; characters: EntityCharacter[]; bossSprites: Record<string, string>; bosses: {id:string;label:string}[] };
@@ -220,6 +227,7 @@ export default function Admin() {
     }
     if (!r.ok) throw Error(d.error || "Challenge management is unavailable.");
     configureWorld(d.theme.world);
+    setStudentSolves(d.studentSolves ?? {});
     setCatalog(d.challenges);
     setRevision(d.revision);
     setThemeRevision(d.themeRevision);
@@ -574,7 +582,7 @@ export default function Admin() {
                     <button type="button" className="secondary-button" disabled={busy || !selectedChallenges.length} onClick={()=>void setSelectedVisibility("hidden")}>Disable selected</button>
                     <button type="button" className="text-button" disabled={busy || uploading} onClick={()=>void load(true).catch(e=>setError(e.message))}>Reload collection</button>
                   </div>
-                  <small>Enabled = visible; disabled = hidden. Global availability and prerequisites still apply. Hover or focus a row to preview its text and accepted flags.</small>
+                  <small>Global availability, prerequisites and solve limits still apply. Reload the collection to refresh solve counts. Hover or focus a row to preview its text and accepted flags.</small>
                   {error && <p className="error" role="alert">{error}</p>}{message && <p className="success" role="status">{message}</p>}
                   <TooltipProvider delayDuration={250}><div className="admin-challenge-list">
                     {matchingChallenges.map((c) => (
@@ -591,7 +599,13 @@ export default function Admin() {
                           <span className="challenge-row-cell challenge-row-location"><small className="challenge-row-label">Location</small><span>{mapName(c.map)}</span><small>{c.region} · {c.location.x}, {c.location.y}</small></span>
                           <span className="challenge-row-cell challenge-row-from"><small className="challenge-row-label">From (requires)</small><span>{(c.dependsOn || []).map(dependencyName).join(" · ") || "None"}</span></span>
                           <span className="challenge-row-cell challenge-row-to"><small className="challenge-row-label">To (unlocks)</small><span>{dependencyTargets(c.id).join(" · ") || "None"}</span></span>
-                          <span className="challenge-row-stats"><strong>{c.points} pts</strong><small className={`challenge-row-availability ${c.visibility === "hidden" ? "disabled" : "enabled"}`}>{c.visibility === "hidden" ? "Disabled" : "Enabled"}</small></span>
+                          <span className="challenge-row-stats">
+                            <strong>{c.points} pts</strong>
+                            {!!c.maxSolves && <small>{studentSolves[c.id] ?? 0}/{c.maxSolves} solves</small>}
+                            <small className={`challenge-row-availability ${c.visibility === "hidden" || atLimit(c) ? "disabled" : "enabled"}`}>
+                              {c.visibility === "hidden" ? "Disabled" : atLimit(c) ? "Limit reached" : "Enabled"}
+                            </small>
+                          </span>
                         </button>
                         </TooltipTrigger><TooltipContent className="challenge-row-preview" side="top" align="start" sideOffset={8}>
                           <strong>Challenge text</strong><p>{previewWords(c.text) || "No challenge text."}</p>
@@ -855,6 +869,22 @@ export default function Admin() {
                     <option value="visible">Visible</option><option value="hidden">Hidden</option>
                   </select>
                   <small>Hidden challenges are available only to admins. The global setting can restrict all challenges to admins.</small>
+                </label>
+                <label>
+                  Max solves until hidden
+                  <input
+                    aria-label="Max solves until hidden"
+                    aria-describedby="max-solves-help"
+                    type="number" min={0} step={1} max={Number.MAX_SAFE_INTEGER}
+                    placeholder="0"
+                    value={draft.maxSolves ?? ""}
+                    onChange={e => patch({maxSolves: e.target.value === "" ? undefined : e.target.valueAsNumber})}
+                  />
+                  <small id="max-solves-help">
+                    Use 0 for unlimited solves. Each team counts once. Admin solves don’t count.
+                    {editingId && ` Student solves so far: ${studentSolves[editingId] ?? 0}.`}
+                    {atLimit(draft) && " This limit hides the challenge from players."}
+                  </small>
                 </label>
                 <div className="challenge-dependency-summary">
                   <b>Prerequisites</b>

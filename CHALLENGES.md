@@ -53,6 +53,7 @@ The example URL and local scroll are illustrative: replace them with your own fi
 | `region` | Required location clue shown in the treasure journal. |
 | `text` | Required challenge instructions, up to 20,000 characters. YAML `|` preserves paragraphs and line breaks. Supports Markdown: headings, emphasis, lists, links, images, tables, blockquotes, and fenced code blocks. Single line breaks are preserved; embedded HTML is disabled. |
 | `points` | Required completion reward: an integer from 0 to 10,000. |
+| `maxSolves` | Optional nonnegative integer. Omit it or use `0` for unlimited solves. With `maxSolves: 4`, the fourth student completion hides the challenge from player maps. Teammates share a completion. Admin solves do not count. |
 | `flags` | Required list of accepted answers, each a nonempty string up to 500 characters. Any one correct flag solves the challenge. Quote numeric flags, such as `"24"`. |
 | `caseSensitive` | Optional boolean, default `false`. If `true`, capitalization must match. |
 | `hints` | Optional list of up to 20 hints. Use `[]` or omit it for no hints. |

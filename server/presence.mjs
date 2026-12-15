@@ -3,7 +3,7 @@ import { playerCompletions, completionUsersSQL } from "./team-progress.mjs";
 import { sharedAggregate } from './shared-cache.mjs';
 import { notificationStats } from './notifications.mjs';
 import { playerMilestones } from "./progression.mjs";
-import { challengeSettings, visibleChallenges } from "./challenge-visibility.mjs";
+import { challengeSettings, visibleChallenges, challengeSolveCounts, limitReached, solveCount } from "./challenge-visibility.mjs";
 import {
   teamFeatures,
   messageStats,
@@ -105,23 +105,25 @@ export async function handlePresence(
     !!team && !!leader && leader.score > 0 && standings.has(team) &&
     compareTeams(standings.get(team), leader) === 0 &&
     teamPolicy(features, admin || own).scores;
-  const counts = await sharedAggregate(db,"challenge-solve-counts",async () => (await db.prepare("SELECT challenge,COUNT(*) AS count FROM solved GROUP BY challenge").bind().all()).results);
-  const countByChallenge = new Map(counts.map(r=>[r.challenge,r.count]));
+  const counts = await sharedAggregate(db, "challenge-solve-counts", () => challengeSolveCounts(db, config));
   const currentCatalog = catalog ? await catalog() : {challenges:[],revision:0};
   const settings = await challengeSettings(db);
   const completions = await playerCompletions(db, u.id);
   const hints = await playerHints(db, u.id);
   const submitted = (await db.prepare(`SELECT DISTINCT challenge FROM written_responses WHERE user IN (${completionUsersSQL()}) ORDER BY challenge`).bind(u.id).all()).results.map(r => r.challenge);
   const milestones = await playerMilestones(db, u.id, completions.map(r => r.challenge));
-  const challengeSolves = visibleChallenges(currentCatalog.challenges, settings, admin, milestones).map((c) => ({
+  // A different team's solve (or a reset) must refresh open games too.
+  const closed = admin ? [] : currentCatalog.challenges.flatMap((c, index) => limitReached(c, counts) ? [index] : []);
+  const challengeSolves = visibleChallenges(currentCatalog.challenges, settings, admin, milestones)
+    .filter(c => admin || !limitReached(c, counts)).map((c) => ({
     id: c.id, map: c.map, x: c.location.x, y: c.location.y,
-    count: countByChallenge.get(c.id) || 0,
+    count: solveCount(c, counts),
   }));
   const social = {
     ...(await teamEmojiActivity(db, config, u, member?.team, features, now, admin)),
     notifications: await notificationStats(db,u),
     challengeSolves,
-    gameRevision: `${themeRevision}:${currentCatalog.revision}:${settings.revision}:${[...milestones].join(",")}:${completions.map((r) => `${r.challenge}=${r.points}@${r.user}`).join(",")}:${JSON.stringify(hints.map(h => [h.challenge, h.hint, h.cost]))}:${JSON.stringify(submitted)}`,
+    gameRevision: `${themeRevision}:${currentCatalog.revision}:${settings.revision}:${[...milestones].join(",")}:${completions.map((r) => `${r.challenge}=${r.points}@${r.user}`).join(",")}:${JSON.stringify(hints.map(h => [h.challenge, h.hint, h.cost]))}:${JSON.stringify(submitted)}:${closed.join(",")}`,
     self: { teammate: !!member, crowned: crowned(member?.team, true) },
     teamFeatures: features,
     ...(await messageStats(db, features, member?.team, u.id, admin, config)),

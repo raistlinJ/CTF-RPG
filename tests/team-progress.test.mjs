@@ -345,3 +345,97 @@ test("legacy duplicate hint purchases charge once and retain every recorded rewa
     assert.deepEqual((await alice("/api/game")).data.inventory, { keys: ["blue"], incantations: [] });
   } finally { sqlite.close(); }
 });
+
+test("solve limits count existing student awards once, survive backups and can be lifted independently of visibility", async () => {
+  const { sqlite, db, config, challenges, alice, bob, other, admin } = await setup();
+  try {
+    const catalog = async () => (await admin("/api/admin/challenges")).data;
+    const save = async (maxSolves, visibility = "visible") => {
+      const { challenges, revision } = await catalog();
+      return admin("/api/admin/challenges", {
+        revision, editingId: "first", challenge: { ...challenges[0], maxSolves, visibility },
+      });
+    };
+    const visible = async call => (await call("/api/game")).data.challenges.some(c => c.id === "first");
+    assert.equal((await catalog()).challenges[0].maxSolves, undefined, "unlimited challenges keep the original export format");
+    for (const invalid of [-1, 1.5, "4"]) assert.equal((await save(invalid)).status, 400);
+    for (const call of [admin, alice, bob]) {
+      assert.equal((await call("/api/game", { id: "first", answer: "FLAG" })).status, 200);
+    }
+    assert.equal((await catalog()).studentSolves.first, 1);
+    assert.equal((await save(2)).status, 200);
+    assert.equal(await visible(other), true);
+    assert.equal((await save(1)).status, 200);
+    assert.equal(await visible(other), false);
+    assert.equal(await visible(admin), true);
+    assert.equal((await catalog()).challenges[0].visibility, "visible");
+    const snapshot = validateSnapshot(JSON.parse(JSON.stringify(await createSnapshot({ db, config, challenges }))));
+    assert.equal(snapshot.challenges[0].maxSolves, 1);
+    assert.equal(snapshot.solved.filter(r => r.challenge === "first").length, 2);
+    assert.equal((await save(2)).status, 200);
+    assert.equal(await visible(other), true);
+    assert.equal((await save(0, "hidden")).status, 200);
+    assert.equal(await visible(other), false);
+    assert.equal((await save(0)).status, 200);
+    assert.equal((await other("/api/game", { id: "first", answer: "FLAG" })).data.awardedPoints, 100);
+    assert.equal(await visible(other), true);
+  } finally { sqlite.close(); }
+});
+
+test("competing teams cannot overfill the last slot and only winners retain review and rewards", async () => {
+  const { sqlite, challenges, alice, bob, other, client } = await setup();
+  try {
+    challenges[0].maxSolves = 1;
+    const observer = client();
+    await observer("/api/auth", { username: "diana", password: "student-password", hero: "web", mode: "register" });
+    await observer("/api/teams", { mode: "create", name: "Gamma", password: "team-password" });
+    const before = (await observer("/api/presence", position)).data;
+    assert.ok(before.challengeSolves.some(c => c.id === "first"));
+    const results = await Promise.all([alice, other].map(call => call("/api/game", { id: "first", answer: "FLAG" })));
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM solved").get().n, 1);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM answer_attempts").get().n, 1);
+    const winner = results[0].status === 200 ? bob : other;
+    const game = (await winner("/api/game")).data;
+    assert.equal(game.score, 100);
+    assert.deepEqual(game.inventory.keys, ["red"]);
+    assert.ok(game.challenges.some(c => c.id === "next"));
+    assert.ok(!game.challenges.some(c => c.id === "first"));
+    assert.deepEqual(game.archivedChallenges.map(c => c.id), ["first"]);
+    assert.equal(game.celebrationProgress.completed[0].id, "first");
+    assert.equal((await winner("/api/game", { id: "first", action: "review-answer" })).data.answer, "FLAG");
+    assert.equal((await winner("/api/game", { id: "first", action: "cutscene", phase: "solve" })).data.play, true);
+    const after = (await observer("/api/presence", position)).data;
+    assert.notEqual(before.gameRevision, after.gameRevision);
+    assert.ok(!after.challengeSolves.some(c => c.id === "first"));
+    const locked = (await observer("/api/game")).data;
+    assert.ok(!locked.challenges.some(c => c.id === "first"));
+    assert.deepEqual(locked.archivedChallenges, []);
+    for (const action of [{answer:"FLAG"}, {answer:"wrong"}, {action:"discover"}, {action:"hint",hintId:"help"}]) {
+      assert.equal((await observer("/api/game", { id: "first", ...action })).status, 409);
+    }
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM answer_attempts").get().n, 1);
+    sqlite.exec("DELETE FROM solved");
+    assert.ok((await observer("/api/game")).data.challenges.some(c => c.id === "first"));
+  } finally { sqlite.close(); }
+});
+
+test("limited written challenges close at grading, preserve pending work and permit regrading", async () => {
+  const { sqlite, challenges, alice, other, admin } = await setup();
+  try {
+    challenges[2].maxSolves = 1;
+    for (const call of [alice, other])
+      assert.equal((await call("/api/game", { id: "written", answer: "My explanation", revision: 0 })).status, 200);
+    const rows = async () => (await admin("/api/admin/review?status=all")).data.responses;
+    const grade = ({user, challenge, revision}, points) => admin("/api/admin/review", {user, challenge, revision, grade: points});
+    const results = await Promise.all((await rows()).map(row => grade(row, 75)));
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+    const reviewed = await rows();
+    assert.equal(reviewed.filter(r => r.grade === null).length, 1);
+    assert.equal((await grade(reviewed.find(r => r.grade === 75), 85)).status, 200);
+    assert.deepEqual(sqlite.prepare("SELECT points FROM solved").all().map(r => r.points), [85]);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM earned_rewards").get().n, 1);
+    challenges[2].maxSolves = 0;
+    assert.equal((await grade(reviewed.find(r => r.grade === null), 90)).status, 200);
+  } finally { sqlite.close(); }
+});

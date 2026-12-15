@@ -150,6 +150,7 @@ type Challenge = {
   rewards?: { keys: string[]; incantationCount: number };
 };
 type GameState = {
+  archivedChallenges?: Challenge[];
   entities?: EntitySummary[];
   challenges: Challenge[];
   solved: string[];
@@ -719,6 +720,7 @@ export default function Game() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [challenges, setChallenges] = useState<Challenge[]>([]),
+    [archivedChallenges, setArchivedChallenges] = useState<Challenge[]>([]),
     [solved, setSolved] = useState<string[]>([]),
     [score, setScore] = useState(0),
     [place, setPlace] = useState<Place>({ map: "town", pos: { x: 18, y: 20 } }),
@@ -854,7 +856,14 @@ export default function Game() {
   }
   const [entities, setEntities] = useState<EntitySummary[]>([]);
   function applyGame(d: GameState) {
-    solveCelebrations.observe(d.celebrationProgress, d.challenges);
+    const journal = [...d.challenges, ...(d.archivedChallenges ?? [])];
+    solveCelebrations.observe(d.celebrationProgress, journal);
+    setArchivedChallenges(d.archivedChallenges ?? []);
+    setNearbyOptions(current => {
+      if (!current) return null;
+      const remaining = current.challenges.filter(q => d.challenges.some(c => c.id === q.id));
+      return remaining.length || current.entities.length ? { ...current, challenges: remaining } : null;
+    });
     setEntities(d.entities || []);
     setInventory(d.inventory || {keys:[],incantations:[]});
     setUnlockedTransports(d.unlockedTransports || []);
@@ -863,9 +872,9 @@ export default function Game() {
     setSolved(d.solved);
     setScore(d.score);
     setActive((previous) =>
-      previous ? d.challenges.find((c) => c.id === previous.id) || null : null,
+      previous ? journal.find((c) => c.id === previous.id) || null : null,
     );
-    for (const q of d.challenges) {
+    for (const q of journal) {
       if (d.solved.includes(q.id) && q.solveVideo && !q.solveCutsceneSeen) void playCutscene(q, "solve");
     }
   }
@@ -1767,7 +1776,7 @@ export default function Game() {
                 <br />
                 Add a little magic to your journey.
               </p>
-              {challenges
+              {[...challenges, ...archivedChallenges]
                 .filter(q => solved.includes(q.id))
                 .map((q) => (
                   <div
