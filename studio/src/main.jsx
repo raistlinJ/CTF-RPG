@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { demo } from "./demo.mjs";
 import { compile, audit } from "./project.mjs";
+import ModelSettings from "./model-settings.jsx";
 import { brief, validPlan } from "./ai.mjs";
 import { assets, directions, generateScene, key, palettes } from "../../lib/studio-scene.mjs";
 import { entityInInteractionRange } from "../../lib/non-player-entities.mjs";
@@ -784,8 +785,8 @@ function Studio() {
                     </button>
                     <p>
                       {ai.enabled
-                        ? "Connected model · " + ai.model
-                        : "AI is optional. Configure a model on the Studio server to enable it."}
+                        ? "Selected model · " + ai.model
+                        : "Choose a provider and model in Model settings to enable AI."}
                     </p>
                     <button className="subtle" onClick={() => setModal({ type: "config" })}>
                       <Settings2 />
@@ -966,20 +967,14 @@ function Studio() {
       )}
       {modal?.type === "config" && (
         <Modal title="Model settings" onClose={close}>
-          <p>
-            {ai.enabled
-              ? "Configured model · " + ai.model
-              : "Local generation works without an endpoint."}
-          </p>
-          <p>Set these environment variables and restart Studio to use a chat completions endpoint.</p>
-          <pre>
-            STUDIO_AI_URL{String.fromCharCode(10)}STUDIO_AI_MODEL{String.fromCharCode(10)}STUDIO_AI_KEY
-            (optional)
-          </pre>
-          <p>
-            Use the full endpoint URL. The key stays on the server. Studio sends the instruction, layout
-            coordinates, object categories and scenery only.
-          </p>
+          <ModelSettings
+            onClose={close}
+            onSaved={(next) => {
+              setAi(next);
+              close();
+              setNotice("Model settings saved.");
+            }}
+          />
         </Modal>
       )}
       {["generate", "ai"].includes(modal?.type) && (

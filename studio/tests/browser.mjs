@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { readProject } from "../src/project.mjs";
@@ -15,11 +17,22 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
     return "http://127.0.0.1:" + server.address().port;
   };
   const calls = [];
-  process.env.STUDIO_AI_URL = await listen(
+  const dir = await mkdtemp(join(tmpdir(), "studio-browser-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const providerUrl = await listen(
     createServer(async (req, res) => {
+      if (req.url === "/v1/models") {
+        res.end(JSON.stringify({ data: [{ id: "second-model" }, { id: "test-model" }] }));
+        return;
+      }
       let payload = "";
       for await (const chunk of req) payload += chunk;
-      const input = JSON.parse(JSON.parse(payload).messages[1].content);
+      const body = JSON.parse(payload);
+      if (body.messages.length === 1) {
+        res.end(JSON.stringify({ choices: [{ message: { content: "OK" } }] }));
+        return;
+      }
+      const input = JSON.parse(body.messages[1].content);
       calls.push({ input, authorization: req.headers.authorization });
       res.setHeader("Content-Type", "application/json");
       res.end(
@@ -29,10 +42,8 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
       );
     }),
   );
-  process.env.STUDIO_AI_MODEL = "test-model";
-  process.env.STUDIO_AI_KEY = "test-key";
   const { serve } = await import("../server.mjs");
-  const url = await listen(serve());
+  const url = await listen(serve({ STUDIO_SETTINGS_PATH: join(dir, "settings.json") }));
   const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1360, height: 816 } });
@@ -62,6 +73,36 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
   await click("Continue exploring");
   await click("Exit preview");
   await click("AI designer");
+  await click("Model settings");
+  const provider = page.getByLabel("Provider", { exact: true });
+  await provider.selectOption("claude");
+  assert.equal(
+    await page.getByLabel("API URL", { exact: true }).inputValue(),
+    "https://api.anthropic.com/v1",
+  );
+  const ssl = page.getByRole("switch", { name: "Validate SSL certificate" });
+  assert.ok(await ssl.isChecked());
+  await ssl.click();
+  await page.getByText(/identity won’t be verified/).waitFor();
+  await provider.selectOption("openai");
+  assert.ok(await ssl.isChecked());
+  await page.getByLabel("API URL", { exact: true }).fill(providerUrl + "/v1");
+  await page.getByLabel("API key", { exact: true }).fill("test-key");
+  await click("Fetch models");
+  await page.getByText(/2 models available/).waitFor();
+  const combo = page.getByRole("combobox", { name: "Model", exact: true });
+  await combo.click();
+  await page.getByRole("option", { name: "test-model" }).click();
+  await click("Test connection");
+  await page.getByText(/responded successfully/).waitFor();
+  await click("Save");
+  await page.getByText("Selected model · test-model").waitFor();
+  await click("Model settings");
+  await combo.waitFor();
+  assert.equal(await combo.inputValue(), "test-model");
+  assert.equal(await page.getByLabel("API key", { exact: true }).inputValue(), "");
+  await combo.fill("second-model");
+  await click("Cancel");
   await page.locator("textarea").fill("Add greenery");
   await click("Preview AI changes");
   await click("Generate preview");

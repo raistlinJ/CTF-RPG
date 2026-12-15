@@ -28,19 +28,21 @@ For development use `npm --prefix studio run dev` and open the local URL it prin
 
 ## Optional AI designer
 
-Offline generation requires no key. For AI changes, set the following environment variables before starting Studio. For example, a local chat completions service could use these settings.
+Offline generation works without an API key. To enable model-assisted scenery, open **AI designer → Model settings**.
 
-```sh
-export STUDIO_AI_URL=http://127.0.0.1:1234/v1/chat/completions
-export STUDIO_AI_MODEL=your-model
-npm --prefix studio start
-```
+1. Choose **OpenAI-compatible** for a [Chat Completions endpoint](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) or **Claude** for the [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create).
+2. Use the suggested API URL or enter a custom base URL such as `http://127.0.0.1:1234/v1`. You can also paste a full URL ending in `/chat/completions` or `/messages`. When using Docker Desktop, use `host.docker.internal` for a provider on the host.
+3. Keep **Validate SSL certificate** enabled for HTTPS. Turning it off skips certificate checks for that connection, including model discovery and generation. Only use this for a trusted test service. HTTP has no certificate check and carries keys and data in clear text.
+4. Enter the API key if required. Choose **Fetch models** and search the list by typing, then select a model. You can also enter an ID directly if the provider has no model list.
+5. Choose **Test connection** to send a short prompt to the selected model. The test sends no project data and may incur a small charge. **Save** applies the configuration immediately. **Cancel** leaves the saved settings unchanged.
 
-Set `STUDIO_AI_KEY` in the server environment if the provider needs a bearer token. For Docker Desktop, use `host.docker.internal` to reach a host service from the container. Restart Studio after changing the environment.
+Studio saves one configuration for the local server. A key entered here is stored in plain text in the owner-only file `~/.ctf-rpg-studio/model-settings.json` (override with `STUDIO_SETTINGS_PATH`). Compose uses the `studio-settings` volume. Saved keys stay out of browser storage, settings responses and game exports. Changing the URL or provider requires a new key if authentication is needed.
+
+For environment-based defaults set `STUDIO_AI_PROVIDER` (`openai` or `claude`), `STUDIO_AI_URL`, `STUDIO_AI_MODEL` and optionally `STUDIO_AI_KEY`. Restart Studio after changing environment variables. Saved settings take precedence. An environment key retained through the dialog stays in the environment and only applies to that same URL and provider.
 
 Under **AI designer**, try “Give this room warm lighting and replace the barrels with plants.” Studio sends your instruction, a walkability grid, marker categories and coordinates, allowed prop positions and current scenery. Marker positions include hidden artifacts. Use a trusted endpoint and keep secrets out of instructions. No game ZIP, flags, challenge text, dialogue, artwork or player records are included. The API key stays on the Studio server.
 
-The endpoint must support OpenAI-compatible chat completions and return a JSON scene in `choices[0].message.content`. Studio allows one retry for malformed scenes and a 45-second timeout per request. Whole-world generation processes one room at a time. You can cancel or discard a preview. Requests already sent may incur charges.
+The selected model must return a JSON scene as text. Studio allows one retry for malformed scenes and a 45-second timeout per request. Whole-world generation processes one room at a time. You can cancel or discard a preview. Requests already sent may incur charges.
 
 ## Format and limitations
 
@@ -51,4 +53,4 @@ The endpoint must support OpenAI-compatible chat completions and return a JSON s
 
 ## Verification
 
-Run `npm --prefix studio test` for conversion, asset, route and model checks. For the browser round trip, run `cd studio`, then `npx playwright install chromium` and `npm run test:browser`. The test uses a local mock endpoint and the repository’s paired student adventure packs.
+Run `npm --prefix studio test` for conversion, asset, route and model checks. For the browser round trip, run `cd studio`, then `npx playwright install chromium` and `npm run test:browser`. The browser test uses a temporary settings file, a local mock endpoint and the repository’s paired student adventure packs.

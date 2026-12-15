@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { defineConfig } from "vite";
-import { api } from "./server.mjs";
+import { createApi } from "./server.mjs";
 export default defineConfig({
   resolve: {
     // The browser build of this Markdown dependency requires a DOM, unavailable in ZIP workers.
@@ -17,7 +17,7 @@ export default defineConfig({
     {
       name: "studio-local-api",
       configureServer(server) {
-        server.middlewares.use(api);
+        server.middlewares.use(createApi());
       },
     },
   ],

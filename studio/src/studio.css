@@ -1006,3 +1006,159 @@ hr {
     padding: 0 6px;
   }
 }
+
+dialog:has(.model-settings) {
+  width: min(500px, 94vw);
+}
+.model-settings,
+.model-field {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+.model-settings {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 15px;
+}
+.model-settings label {
+  font-weight: 550;
+}
+.model-settings small {
+  line-height: 1.45;
+  font-size: 12px;
+}
+.model-settings input:not([type="checkbox"]),
+.model-settings select {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  border-radius: 7px;
+  color: var(--text);
+  background: #11151c;
+  border: 1px solid #394253;
+  font-size: 13px;
+  padding: 0 11px;
+}
+.model-settings label.ssl-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.ssl-toggle svg {
+  color: var(--muted);
+}
+.ssl-toggle input {
+  appearance: none;
+  margin: 0 0 0 auto;
+  cursor: pointer;
+  border: 0;
+  width: 36px;
+  height: 21px;
+  background: #495264;
+  border-radius: 14px;
+  padding: 3px;
+}
+.ssl-toggle input::after {
+  content: "";
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: white;
+}
+.ssl-toggle input:checked {
+  background: var(--mint);
+}
+.ssl-toggle input:checked::after {
+  transform: translateX(15px);
+  background: #132532;
+}
+.ssl-toggle input:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.model-settings .warn {
+  font-size: 12px;
+  margin-top: -6px;
+}
+.model-settings .success {
+  overflow-wrap: anywhere;
+}
+.model-settings .model-row,
+.model-actions {
+  display: flex;
+  gap: 10px;
+}
+.model-picker {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.model-settings .model-picker input:not([type="checkbox"]) {
+  padding-right: 32px;
+}
+.model-picker .picker-arrow {
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 40px;
+  padding: 0 9px;
+  background: none;
+  border: none;
+  color: var(--muted);
+}
+.model-picker [role="listbox"] {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: 100%;
+  max-height: min(218px, 33vh);
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid #43546d;
+  background: #222731;
+  border-radius: 9px;
+  box-shadow: 0 10px 28px #080d18aa;
+}
+.model-picker [role="option"] {
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: none;
+}
+.model-picker [role="option"].highlight {
+  background: #2e4a47;
+  color: var(--mint);
+}
+.model-actions {
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.model-actions button:first-child {
+  margin-right: auto;
+}
+@media (max-width: 480px) {
+  dialog:has(.model-settings) .dialog-inner {
+    padding: 17px;
+  }
+  .model-settings .model-row {
+    display: grid;
+  }
+  .model-actions {
+    gap: 5px;
+  }
+  .model-actions button {
+    padding: 7px 10px;
+  }
+  .model-actions button svg:not(.spin) {
+    display: none;
+  }
+}

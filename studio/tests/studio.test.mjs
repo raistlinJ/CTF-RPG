@@ -5,7 +5,8 @@ import { stringify } from "yaml";
 import { readFile } from "node:fs/promises";
 import { demo } from "../src/demo.mjs";
 import { readProject, writeProject, compile, audit, digest } from "../src/project.mjs";
-import { brief, planWithAI, validPlan } from "../src/ai.mjs";
+import { planWithAI } from "../providers.mjs";
+import { brief, validPlan } from "../src/ai.mjs";
 import { generateScene, key, studioSchema, tiles } from "../../lib/studio-scene.mjs";
 import { serve } from "../server.mjs";
 
@@ -118,7 +119,11 @@ test("Model brief omits secrets and retries invalid placements without editing c
     "station-0",
   ])
     assert.ok(!json.includes(secret));
-  const config = { url: "https://example.invalid/path", token: "test-token", model: "test-model" };
+  const config = {
+    url: "https://example.invalid/v1/chat/completions",
+    token: "test-token",
+    model: "test-model",
+  };
   const invalid = { ...data.current, props: [{ x: 6, y: 8, asset: "plant" }] };
   assert.throws(() => validPlan(invalid, data.slots));
   assert.throws(() =>
@@ -131,14 +136,14 @@ test("Model brief omits secrets and retries invalid placements without editing c
     assert.equal(opts.headers.Authorization, "Bearer test-token");
     assert.ok(!opts.body.includes("private-flag"));
     const layout = ++count === 1 ? invalid : { ...data.current, palette: "moss" };
-    return Response.json({ choices: [{ message: { content: JSON.stringify(layout) } }] });
+    return { choices: [{ message: { content: JSON.stringify(layout) } }] };
   };
   const result = await planWithAI(data, config, mock);
   assert.equal(count, 2);
   assert.equal(result.palette, "moss");
   assert.deepEqual(map.scene, initial);
   await assert.rejects(
-    planWithAI(data, config, async () => Response.json({ choices: [] })),
+    planWithAI(data, config, async () => ({ choices: [] })),
     /two invalid/,
   );
 });

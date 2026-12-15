@@ -5,7 +5,13 @@ services:
       dockerfile: studio/Dockerfile
     ports:
       - "127.0.0.1:${STUDIO_PORT:-4176}:4176"
+    volumes:
+      - studio-settings:/home/node/.ctf-rpg-studio
     environment:
+      STUDIO_AI_PROVIDER: ${STUDIO_AI_PROVIDER:-openai}
       STUDIO_AI_URL: ${STUDIO_AI_URL:-}
       STUDIO_AI_MODEL: ${STUDIO_AI_MODEL:-}
       STUDIO_AI_KEY: ${STUDIO_AI_KEY:-}
+
+volumes:
+  studio-settings:
