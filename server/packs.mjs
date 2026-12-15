@@ -1,15 +1,14 @@
 import { DEFAULT_ADMIN_SPRITE } from "../lib/administrator-appearance.mjs";
 import { themeBossStyles } from "../lib/challenge-icon.mjs";
-import { FULL_BACKUP_LIMIT, GAME_PACK_LIMIT, CONTENT_PACK_LIMIT, THEME_PACK_LIMIT, IMAGE_FILE_LIMIT, CHALLENGE_FILE_LIMIT, MAX_SOUND_CLIPS, MIDI_FILE_LIMIT, PACK_IMPORT_REQUEST_LIMIT } from "../lib/pack-limits.mjs";
+import { entryLimits, checkEntrySize, FULL_BACKUP_LIMIT, GAME_PACK_LIMIT, CONTENT_PACK_LIMIT, THEME_PACK_LIMIT, CHALLENGE_FILE_LIMIT, MAX_SOUND_CLIPS, PACK_IMPORT_REQUEST_LIMIT } from "../lib/pack-limits.mjs";
 import { challengeLocationAvailable } from "../lib/challenge-placement.mjs";
 import { validateProgressionDependencies } from "../lib/challenge-dependencies.mjs";
 import { planChallengePlacement } from "../lib/challenge-placement.mjs";
 import { gradingCompatible } from "./review.mjs";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { Document, parse, stringify } from "yaml";
-import { unified } from "unified";
-import remarkParse from "remark-parse";
-import remarkGfm from "remark-gfm";
+import { assetKeyPattern, contentAssets, contentPaths, mapMarkdownFiles } from "../lib/pack-assets.mjs";
+export {assetKeyPattern, contentPaths};
 import {
   parseTheme,
   defaultTheme,
@@ -40,8 +39,6 @@ export const assetTypes = {
   mp4: "video/mp4",
   webm: "video/webm",
 };
-export const assetKeyPattern =
-  /^[a-f0-9]{64}\.(png|jpg|jpeg|webp|gif|mid|midi|wav|mp3|ogg|pdf|txt|csv|zip|bin|mp4|webm)$/;
 let seed;
 export function seedAsset(path) {
   seed ??= unzipSync(Uint8Array.from(atob(kitBase64), (c) => c.charCodeAt(0)));
@@ -115,73 +112,10 @@ export function themeContentValid(theme, challenges) {
         `Challenge ${c.id} is not on reachable ground in theme map ${c.map}. Import a matching content pack alongside this theme, or move/remove the challenge first.`,
       );
 }
-const markdown = unified().use(remarkParse).use(remarkGfm);
-// Only local files are portable. Ignore routes, external sites, code samples
-// and unused reference definitions. Keep the original Markdown formatting.
-function mapMarkdownFiles(text, mapPath) {
-  if (!text?.includes("/")) return text;
-  const definitions = new Map(), references = new Set(), edits = [];
-  function link(node) {
-    const path = node.url.split(/[?#]/, 1)[0];
-    const upload = path.startsWith("/api/assets/") && assetKeyPattern.test(path.slice(12));
-    const local = /^\/(?!api\/)(?:[\w.-]+\/)*[\w.-]+\.[\w-]+$/.test(path) &&
-      !path.split("/").some(part => part === "." || part === "..");
-    if (!upload && !local) return;
-    const next = mapPath(path);
-    if (next === path) return;
-    const {start, end} = node.position;
-    const source = text.slice(start.offset, end.offset);
-    // Locate the destination after the label, even if the label also names the file.
-    const labelEnd = node.children?.at(-1)?.position.end.offset ?? start.offset;
-    const delimiter = node.type === "definition" ? "]:" : "](";
-    const marker = source.indexOf(delimiter, labelEnd - start.offset);
-    const index = source.indexOf(path, marker + 2);
-    if (marker < 0 || index < 0) throw Error(`Cannot relocate Markdown file ${path}.`);
-    edits.push({offset:start.offset + index, length:path.length, next});
-  }
-  function visit(node) {
-    if (node.type === "link" || node.type === "image") link(node);
-    if (node.type === "definition" && !definitions.has(node.identifier))
-      definitions.set(node.identifier, node);
-    if (node.type === "linkReference" || node.type === "imageReference")
-      references.add(node.identifier);
-    node.children?.forEach(visit);
-  }
-  visit(markdown.parse(text));
-  for (const id of references) if (definitions.has(id)) link(definitions.get(id));
-  for (const edit of edits.sort((a,b) => b.offset - a.offset))
-    text = text.slice(0, edit.offset) + edit.next + text.slice(edit.offset + edit.length);
-  return text;
-}
-function contentAssets(challenges) {
-  const paths = new Set(), inline = new Set();
-  function collect(path) {
-    paths.add(path);
-    if (path.startsWith("/api/assets/")) inline.add(path);
-    return path;
-  }
-  for (const c of challenges) {
-    for (const path of [...c.downloads.map(d => d.url), c.discoveryVideo, c.solveVideo])
-      if (path?.startsWith("/")) paths.add(path);
-    mapMarkdownFiles(c.text, collect);
-    for (const hint of c.hints || []) mapMarkdownFiles(hint.text, collect);
-  }
-  return { paths, inline };
-}
-export const contentPaths = challenges => [...contentAssets(challenges).paths];
 const packLimits = { theme: THEME_PACK_LIMIT, content: CONTENT_PACK_LIMIT, game: GAME_PACK_LIMIT, backup: FULL_BACKUP_LIMIT };
-const entryLimits = { theme: 1024, content: 250, game: 1274, backup: 25000 };
 async function sha256(bytes) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
     b => b.toString(16).padStart(2, "0")).join("");
-}
-function checkEntrySize(kind, name, size) {
-  const limit = name === "game.json" ? CONTENT_PACK_LIMIT
-    : kind !== "content" && /\.(png|jpe?g|webp|gif)$/i.test(name) ? IMAGE_FILE_LIMIT
-    : kind !== "content" && /\.midi?$/i.test(name) ? MIDI_FILE_LIMIT
-    : CHALLENGE_FILE_LIMIT;
-  if (size > limit)
-    throw Error(`${name} exceeds the ${limit / 1048576} MB file limit for a ${kind} ZIP.`);
 }
 function themeManifest(theme) {
   const bytes = strToU8(stringify(theme));

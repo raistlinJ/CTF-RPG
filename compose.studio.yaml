@@ -1,0 +1,11 @@
+services:
+  studio:
+    build:
+      context: .
+      dockerfile: studio/Dockerfile
+    ports:
+      - "127.0.0.1:${STUDIO_PORT:-4176}:4176"
+    environment:
+      STUDIO_AI_URL: ${STUDIO_AI_URL:-}
+      STUDIO_AI_MODEL: ${STUDIO_AI_MODEL:-}
+      STUDIO_AI_KEY: ${STUDIO_AI_KEY:-}

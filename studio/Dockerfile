@@ -1,0 +1,18 @@
+FROM node:24-bookworm-slim AS build
+WORKDIR /app/studio
+COPY studio/package*.json ./
+RUN npm ci --no-audit --no-fund && ln -s /app/studio/node_modules /app/node_modules
+COPY lib /app/lib
+COPY studio/ ./
+RUN npm run build && npm prune --omit=dev
+FROM node:24-bookworm-slim
+WORKDIR /app/studio
+COPY --from=build /app/studio/node_modules /app/node_modules
+COPY --from=build /app/studio/dist ./dist
+COPY studio/server.mjs ./
+COPY studio/src/ai.mjs ./src/
+COPY lib/entity-footprint.mjs lib/studio-scene.mjs lib/pack-limits.mjs /app/lib/
+ENV STUDIO_HOST=0.0.0.0
+EXPOSE 4176
+USER node
+CMD ["node","server.mjs"]

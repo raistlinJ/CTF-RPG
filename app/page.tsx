@@ -7,6 +7,7 @@ import { usePlayerReplay } from "./use-player-replay";
 import { useHeldMovement } from "./use-held-movement";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import TeamPanel from "./team-panel";
+import ImmersiveMap, { type ScenePlan } from "./immersive-map";
 import { useConversationInbox } from "./use-conversation-inbox";
 import AdminWarp from "./admin-warp";
 import { usePersonalMutes, PersonalMuteButton, PersonalMuteControls, type PersonalMutes } from "./personal-mutes";
@@ -91,6 +92,7 @@ type GameConfig = {
   audio: MusicConfig;
   allowRegistration: boolean;
   theme: {
+    studio?: { scenes: ScenePlan[] };
     title: string;
     badge: "snowflake" | "cpu" | "compass";
     description: string;
@@ -739,6 +741,10 @@ export default function Game() {
   const previousSoundMap = useRef<string | null>(null);
   const music = useRef<MidiPlayer | null>(null);
   const [config, setConfig] = useState<GameConfig | null>(null);
+  const [immersive, setImmersive] = useState(false);
+  const cameraTurn = useRef(0);
+  const scene = config?.theme.studio?.scenes.find((s) => s.map === map);
+  const showing3D = immersive && !!scene;
   const [audioError, setAudioError] = useState("");
   const [audioBusy, setAudioBusy] = useState(false);
   const mapMusic = config?.theme.world.maps.find(m => m.id === map)?.music;
@@ -1076,6 +1082,9 @@ export default function Game() {
   }, [map, place.travel]);
   function move(dx: number, dy: number) {
     if (active || cutscene || inventoryOpen || lockedTransport || talkingTo || nearbyOptions) return;
+    if (showing3D) {
+      for (let i = (cameraTurn.current % 4 + 4) % 4; i > 0; i--) [dx, dy] = [dy, -dx];
+    }
     const link = transitionAt(map,pos.x+dx,pos.y+dy);
     if (link?.lock && !unlockedTransports.includes(link.id)) {
       setLockedTransport({id:link.id,name:link.name || `${mapName(map)} → ${mapName(link.to)}`,lock:link.lock,map,x:pos.x,y:pos.y,dx,dy});
@@ -1642,7 +1651,33 @@ export default function Game() {
                 {map === activeWorld.startMap ? "World map" : "Indoors"}
               </span>
             </div>
-            <World
+            {scene && (
+              <div className="view-mode" role="group" aria-label="Exploration view">
+                <button type="button" aria-pressed={!immersive} onClick={() => setImmersive(false)}>Classic 2D</button>
+                <button type="button" aria-pressed={immersive} onClick={() => setImmersive(true)}>Third-person 3D</button>
+              </div>
+            )}
+            {scene && immersive ? (
+              <ImmersiveMap
+                scene={scene}
+                pos={pos}
+                players={presence.players}
+                crowned={presence.self.crowned}
+                challenges={challenges}
+                entities={entities}
+                solved={solved}
+                onTurn={(turn) => { cameraTurn.current = turn; }}
+                onMove={move}
+                onError={() => {
+                  setImmersive(false);
+                  setNotice("3D requires WebGL 2. Switched back to Classic 2D.");
+                }}
+                onPlayer={(p) => setPlayerTile({
+                  map, x: p.x, y: p.y,
+                  players: presence.players.filter(o => o.x === p.x && o.y === p.y),
+                })}
+              />
+            ) : <World
               hero={chosen}
               players={presence.players}
               selfMarkers={presence.self}
@@ -1673,11 +1708,11 @@ export default function Game() {
               solved={solved}
               unlockedTransports={unlockedTransports}
               onMove={move}
-            />
+            />}
             <div className="world-footer">
             <div className="avatar-marker-legend">
               <span>
-                <i className="halo-key" aria-hidden="true" />
+                <i className={showing3D ? "immersive-teammate" : "halo-key"} aria-hidden="true" />
                 Teammate
               </span>
               <span>
@@ -1710,8 +1745,8 @@ export default function Game() {
               <span>
                 <kbd>Enter</kbd> search nearby
               </span>
-              <span><kbd>M</kbd> messages · click the message bubble above your explorer</span>
-              <span>Look for ✦ sparkles and character speech bubbles</span>
+              <span><kbd>M</kbd> messages · {showing3D ? "click another explorer to interact" : "click the message bubble above your explorer"}</span>
+              <span>{showing3D ? "Look for gold crystals and purple guides" : "Look for ✦ sparkles and character speech bubbles"}</span>
             </div>
             <div className="message" role="status">
               <span className="message-icon">✦</span>

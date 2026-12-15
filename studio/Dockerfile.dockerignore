@@ -1,0 +1,8 @@
+**
+!lib
+!lib/**
+!studio
+!studio/**
+studio/dist
+studio/node_modules
+studio/.env*

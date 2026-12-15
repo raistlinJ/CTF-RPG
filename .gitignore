@@ -62,3 +62,5 @@ certs/
 /theme-packs/student-branches-evidence.zip
 # Local live-instance backups may contain student and account data.
 /theme-packs/live-backups/
+/studio/node_modules/
+/studio/dist/

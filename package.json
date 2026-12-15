@@ -52,6 +52,7 @@
     "remark-parse": "^11.0.0",
     "sonner": "^2.0.8",
     "tailwind-merge": "3.6.0",
+    "three": "0.180.0",
     "unified": "^11.0.5",
     "vaul": "^1.1.2",
     "yaml": "^2.9.1",

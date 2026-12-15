@@ -4,6 +4,10 @@ Copyright © 2026 Jaime C Acosta. A reusable classroom RPG with configurable the
 
 A playable overhead winter RPG for students. Choose a superhero-inspired Web Ranger, Thunder Knight, or Shield Sentinel when creating an account. That selection is bound to the account unless the teacher assigns a different hero in YAML. Explore with arrow keys or WASD, and press Enter (or tap Search nearby) within two tiles of a treasure. Correct answers award points once; points and heroes persist in the server database. Mobile direction controls are included.
 
+## Build a 3D adventure
+
+[CTF-RPG Studio](studio/README.md) converts a game export into an editable 3D world. Run `docker compose -f compose.studio.yaml up --build` and open [Studio on localhost](http://127.0.0.1:4176). You can try the sample, generate scenery offline or connect an optional model endpoint. Import the enhanced ZIP into this version of CTF-RPG to enable the third-person view alongside classic 2D.
+
 ## Run on your own server
 
 Use the standalone Node/SQLite option described in [SELF_HOSTING.md](SELF_HOSTING.md). Copy `.env.sample` to the root `.env`, choose `ADMIN_USERNAME` and `ADMIN_PASSWORD`, then run `npm ci`, `npm run build:selfhost`, and `npm run start:selfhost`. Manage accounts, appearances, maps and MIDI audio through the admin UI. `content/game.yaml` is no longer used.
