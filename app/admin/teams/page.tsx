@@ -3,6 +3,7 @@
 import AdminHeader from "../admin-header";
 import FullBackupButton from "../full-backup-button";
 import TeamsNav from "./teams-nav";
+import TeamPasswordDialog from "./team-password-dialog";
 import GiftPointsDialog from "./gift-points-dialog";
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
@@ -24,6 +25,7 @@ export default function TeamsAdmin() {
     [viewedTeam, setViewedTeam] = useState<string | null>(null), [panelOpen, setPanelOpen] = useState(false),
     [giftTeam, setGiftTeam] = useState<Team | null>(null), [selectedIds, setSelectedIds] = useState<string[]>([]),
     [query, setQuery] = useState(""), [confirmDelete, setConfirmDelete] = useState(false);
+  const [passwordTeam, setPasswordTeam] = useState<ManagedTeam | null>(null);
   const [chatUsername, setChatUsername] = useState<string>();
   const personalMutes = usePersonalMutes(chatUsername,panelOpen);
   const chatInbox = useConversationInbox(chatUsername, "admin", allowed && panelOpen);
@@ -94,7 +96,12 @@ export default function TeamsAdmin() {
                 <div className="team-row-members"><b>{t.members} / {max} members</b><small>{names(t.id)||"No members"}</small></div>
                 <span>{(t.score||0).toLocaleString()} pts<small>{(t.pointAwards?.reduce((sum,a)=>sum+a.points,0)||0).toLocaleString()} gifted</small></span>
               </button>
-              <div className="team-row-actions">{!!t.muted && <button type="button" className="secondary-button" aria-label={`Unmute ${t.name}`} disabled={busy} onClick={()=>void applyBulk("unmute", [t], false)}>Unmute</button>}<button type="button" className="secondary-button" disabled={busy} onClick={()=>{setMessage("");setError("");setGiftTeam(t);}}>Gift points</button></div>
+              <div className="team-row-actions">
+                {!!t.muted && <button type="button" className="secondary-button" aria-label={`Unmute ${t.name}`} disabled={busy} onClick={()=>void applyBulk("unmute", [t], false)}>Unmute</button>}
+                <button type="button" className="secondary-button" aria-label={`Set password for ${t.name}`} disabled={busy}
+                  onClick={() => { setMessage(""); setError(""); setPasswordTeam(t); }}>Set password</button>
+                <button type="button" className="secondary-button" disabled={busy} onClick={()=>{setMessage("");setError("");setGiftTeam(t);}}>Gift points</button>
+              </div>
               {!!t.pointAwards?.length && <details className="team-gift-history"><summary>Point gift history ({t.pointAwards.length})</summary><ul>{t.pointAwards.map(a=><li key={a.id}><strong>+{a.points.toLocaleString()} points</strong><p>{a.comment}</p><small>{a.awarded_by} · {new Date(a.created_at).toLocaleString()}</small></li>)}</ul></details>}
             </article>)}
             {!filtered.length && <p>{teams.length?"No teams match your search.":"No teams yet. Students create or join a team after signing in."}</p>}
@@ -102,6 +109,12 @@ export default function TeamsAdmin() {
         </section>
       </>}
     </section>
+    {passwordTeam && <TeamPasswordDialog team={passwordTeam} onClose={() => setPasswordTeam(null)}
+      onSaved={revision => {
+        setTeams(current => current.map(t => t.id === passwordTeam.id ? { ...t, revision } : t));
+        setMessage(`Team password updated for ${passwordTeam.name}.`);
+        setPasswordTeam(null);
+      }} />}
     {giftTeam && <GiftPointsDialog team={giftTeam} onClose={()=>setGiftTeam(null)} onSaved={async points=>{await load();setMessage(`Gifted ${points.toLocaleString()} points to ${giftTeam.name}.`);}}/>}
     <TeamPanel inbox={chatInbox} personalMutes={chatUsername ? personalMutes : undefined} open={panelOpen} onOpenChange={setPanelOpen} selected={viewedTeam} onSelect={setViewedTeam} onRead={()=>{}}/>
     <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}><AlertDialogContent><AlertDialogHeader>

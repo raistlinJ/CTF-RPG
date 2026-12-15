@@ -23,10 +23,10 @@ export default function GiftPointsDialog({ team, onClose, onSaved }: { team: Tea
     finally { saving.current = false; setBusy(false); }
   }
   return <Dialog open onOpenChange={(open) => { if (!open && !saving.current) onClose(); }}>
-    <DialogContent className="gift-points-modal" showCloseButton={false}>
+    <DialogContent className="team-action-modal" showCloseButton={false}>
       <DialogTitle>Gift points to {team.name}</DialogTitle>
       <DialogDescription>Adds points to this team’s total. Team members can read your comment.</DialogDescription>
-      <form className="admin-editor gift-points-form" onSubmit={save}>
+      <form className="admin-editor team-action-form" onSubmit={save}>
         <fieldset disabled={busy}>
           <label>Points<input type="number" required min={1} max={10000} step={1} value={points} onChange={(e) => setPoints(e.target.value)}/></label>
           <label>Comment<textarea required maxLength={1000} rows={4} value={comment} onChange={(e) => setComment(e.target.value)}/></label>

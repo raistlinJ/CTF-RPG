@@ -2,6 +2,9 @@ import { giftTeamPoints, teamPointAwards } from "./team-points.mjs";
 import { teamFeatures, teamLabel, teamPolicy, teamScores } from "./team-social.mjs";
 import { passwordHash, equal } from "./passwords.mjs";
 import { bulkTeamAction } from "./team-actions.mjs";
+const validPassword = password =>
+  typeof password === "string" && password.length >= 8 && password.length <= 128;
+const passwordError = () => reply({ error: "Use a team password of 8–128 characters." }, 400);
 const reply = (body, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -80,6 +83,21 @@ export async function handleTeams(req, { db, config, user, platformAdmin }) {
   const body = await req.json();
   if (path === "/api/admin/teams") {
     if (req.method === "POST") {
+      if (body.action === "set-password") {
+        const { id, revision, password } = body;
+        if (typeof id !== "string" || !id || !Number.isSafeInteger(revision) || revision < 0)
+          return reply({ error: "Choose a team with its current revision." }, 400);
+        if (!validPassword(password) || !password.trim() || /[\r\n]/.test(password))
+          return passwordError();
+        const salt = crypto.randomUUID();
+        const hash = await passwordHash(password, salt);
+        const result = await db.prepare(
+          "UPDATE teams SET hash=?,salt=?,revision=revision+1 WHERE id=? AND revision=?",
+        ).bind(hash, salt, id, revision).run();
+        if (!(result.meta?.changes ?? result.changes))
+          return reply({ error: "This team changed. Close this window and refresh teams before trying again." }, 409);
+        return reply({ revision: revision + 1 });
+      }
       if (['mute','unmute','disable','enable','delete'].includes(body.action)) {
         const result = await bulkTeamAction(db, body);
         if (result.error) return reply({error:result.error},result.status);
@@ -121,12 +139,7 @@ export async function handleTeams(req, { db, config, user, platformAdmin }) {
       { error: "You already belong to a team. Only an admin can disband it." },
       409,
     );
-  if (
-    typeof body.password !== "string" ||
-    body.password.length < 8 ||
-    body.password.length > 128
-  )
-    return reply({ error: "Use a team password of 8–128 characters." }, 400);
+  if (!validPassword(body.password)) return passwordError();
   if (body.mode === "create") {
     if (
       typeof body.name !== "string" ||
@@ -176,16 +189,17 @@ export async function handleTeams(req, { db, config, user, platformAdmin }) {
     if (!t || !equal(await passwordHash(body.password, t.salt), t.hash))
       return reply({ error: "Team or password is incorrect." }, 401);
     if (t.disabled) return reply({error:"This team is disabled. Choose another team."},403);
+    // Reject a join if the password changed while its hash was being checked.
     const r = await db
       .prepare(
-        "INSERT INTO team_members(user,team) SELECT ?,id FROM teams WHERE id=? AND disabled=0 AND NOT EXISTS(SELECT 1 FROM team_members WHERE user=?) AND (SELECT COUNT(*) FROM team_members WHERE team=teams.id)<COALESCE((SELECT max_members FROM team_settings WHERE id='active'),?) ON CONFLICT(user) DO NOTHING",
+        "INSERT INTO team_members(user,team) SELECT ?,id FROM teams WHERE id=? AND salt=? AND disabled=0 AND NOT EXISTS(SELECT 1 FROM team_members WHERE user=?) AND (SELECT COUNT(*) FROM team_members WHERE team=teams.id)<COALESCE((SELECT max_members FROM team_settings WHERE id='active'),?) ON CONFLICT(user) DO NOTHING",
       )
-      .bind(u.id, t.id, u.id, config.teams?.maxMembers ?? 4)
+      .bind(u.id, t.id, t.salt, u.id, config.teams?.maxMembers ?? 4)
       .run();
     if (!(r.meta?.changes ?? r.changes))
       return reply(
         {
-          error: "This team is full, disbanded, or you already joined a team.",
+          error: "This team is full, its access changed, or you already joined a team.",
         },
         409,
       );

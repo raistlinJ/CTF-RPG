@@ -125,3 +125,79 @@ test('team restrictions and revisions survive full backup restoration and schema
     const restored=new DatabaseSync(path);try{initializeSchema(restored);assert.deepEqual({...restored.prepare('SELECT muted,disabled,revision FROM teams WHERE id=?').get(s.first.id)},{muted:1,disabled:1,revision:2});assert.equal(restored.prepare('SELECT COUNT(*) n FROM team_members').get().n,2);}finally{restored.close();}
   }finally{s.sqlite.close();if(folder)rmSync(folder,{recursive:true,force:true});}
 });
+
+test('only admins can replace a team password, preserving membership, scores and backup credentials', async () => {
+  const {sqlite, db, config, challenges, first, second, admin, alice, carol, client} = await setup();
+  try {
+    const path = '/api/admin/teams';
+    const payload = { action:'set-password', id:first.id, revision:first.revision, password:'New team password!' };
+    const saved = id => sqlite.prepare('SELECT hash,salt,revision FROM teams WHERE id=?').get(id);
+    const before = saved(first.id), untouched = saved(second.id);
+    assert.equal((await alice('/api/game', {id:'test', answer:'answer'})).data.score, 50);
+    for (const call of [client(), alice, carol]) assert.equal((await call(path, payload)).status, 403);
+    assert.equal((await admin(path, payload, {Origin:'https://other.test'})).status, 403);
+    for (const password of [undefined, 12345678, 'short', ' '.repeat(8), 'a'.repeat(129), 'long\npassword'])
+      assert.equal((await admin(path, {...payload, password})).status, 400);
+    for (const revision of [undefined, -1, '0', 1.5])
+      assert.equal((await admin(path, {...payload, revision})).status, 400);
+    assert.equal((await admin(path, {...payload, id:'gone'})).status, 409);
+    assert.deepEqual(saved(first.id), before);
+    const updated = await admin(path, payload);
+    assert.deepEqual(updated, {status:200, data:{revision:before.revision + 1}});
+    const after = saved(first.id);
+    assert.notEqual(after.salt, before.salt);
+    assert.notEqual(after.hash, before.hash);
+    assert.deepEqual(saved(second.id), untouched);
+    assert.equal((await admin(path, {...payload, password:'stale-password'})).status, 409);
+    assert.deepEqual(saved(first.id), after);
+    for (const data of [(await admin(path)).data, (await carol('/api/teams')).data]) {
+      const serialized = JSON.stringify(data);
+      for (const secret of [after.salt, after.hash, payload.password]) assert.ok(!serialized.includes(secret));
+    }
+    assert.equal((await alice('/api/teams')).data.team.id, first.id);
+    assert.equal((await alice('/api/game')).data.score, 50);
+    const join = password => carol('/api/teams', {mode:'join', id:first.id, password});
+    assert.equal((await join('team-password')).status, 401);
+    assert.equal((await join(payload.password)).status, 200);
+    assert.equal((await carol('/api/game')).data.score, 50);
+    const snapshot = validateSnapshot(JSON.parse(JSON.stringify(await createSnapshot({db, config, challenges}))));
+    const team = snapshot.teams.find(t => t.id === first.id);
+    assert.equal(team.salt, after.salt);
+    assert.equal(team.hash, after.hash);
+    assert.ok(!JSON.stringify(snapshot).includes(payload.password));
+  } finally { sqlite.close(); }
+});
+
+test('two admins editing the same team password cannot overwrite each other', async () => {
+  const {sqlite, first, admin, carol} = await setup();
+  try {
+    const passwords = ['first-password','second-password'];
+    const results = await Promise.all(passwords.map(password => admin('/api/admin/teams', {
+      action:'set-password', id:first.id, revision:first.revision, password,
+    })));
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+    const join = status => carol('/api/teams', {mode:'join', id:first.id, password:passwords[results.findIndex(r => r.status === status)]});
+    assert.equal((await join(409)).status, 401);
+    assert.equal((await join(200)).status, 200);
+  } finally { sqlite.close(); }
+});
+
+test('a password replacement during a join invalidates the earlier password check', async () => {
+  const {sqlite, db, first, carol} = await setup();
+  try {
+    const prepare = db.prepare.bind(db);
+    let rotated = false;
+    db.prepare = sql => {
+      if (!rotated && sql.startsWith('INSERT INTO team_members')) {
+        rotated = true;
+        sqlite.prepare('UPDATE teams SET hash=?,salt=?,revision=revision+1 WHERE id=?')
+          .run('0'.repeat(64), crypto.randomUUID(), first.id);
+      }
+      return prepare(sql);
+    };
+    const joined = await carol('/api/teams', {mode:'join', id:first.id, password:'team-password'});
+    assert.equal(rotated, true);
+    assert.equal(joined.status, 409);
+    assert.equal((await carol('/api/teams')).data.team, null);
+  } finally { sqlite.close(); }
+});
