@@ -38,6 +38,8 @@ import {
   Lock,
   Grid2X2,
 } from "lucide-react";
+import { Inventory, Rewards, RouteLock } from "./inventory.jsx";
+import { completeChallenge, newRun, previewInventory, previewMap, visitEntity } from "./walkthrough.mjs";
 import { demo } from "./demo.mjs";
 import { compile, audit } from "./project.mjs";
 import ModelSettings from "./model-settings.jsx";
@@ -68,7 +70,7 @@ function runWorker(data) {
     worker.postMessage(data, data.files?.map((a) => a.buffer) || []);
   });
 }
-function Modal({ title, onClose, children }) {
+function Modal({ title, onClose, children, onKeyDown }) {
   const ref = useRef(null);
   useEffect(() => {
     ref.current.showModal();
@@ -76,6 +78,8 @@ function Modal({ title, onClose, children }) {
   return (
     <dialog
       ref={ref}
+      aria-label={title}
+      onKeyDown={onKeyDown}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -97,24 +101,38 @@ function Modal({ title, onClose, children }) {
   );
 }
 const labelFor = (a) => (a.kind === "slot" ? "Empty slot" : a.kind === "prop" ? a.asset : a.name);
-function Interaction({ item, close }) {
-  const [node, setNode] = useState(item.startNode);
+function Interaction({ item, close, solve, previous }) {
+  const [node, setNode] = useState(item.restartable === false && previous ? previous : item.startNode);
   const current = item.nodes?.find((n) => n.id === node);
+  const finish = () => close(current);
+  const readOnly = item.restartable === false && previous;
   return (
-    <Modal title={item.name} onClose={close}>
+    <Modal title={item.name} onClose={finish}>
       <p className="code">
         {types[item.kind][0]} {item.kind === "challenge" && " · " + item.points + " points"}
       </p>
       <p className="dialogue">{current?.text || item.text}</p>
-      {current?.choices.map((c) => (
-        <button key={c.id} onClick={() => setNode(c.to)}>
-          {c.label}
-          <ChevronRight />
-        </button>
-      ))}
-      {item.kind === "challenge" && <p>Author preview only. Submit answers in the game.</p>}
-      {!current?.choices.length && (
-        <button className="primary" onClick={close}>
+      {!readOnly &&
+        current?.choices.map((c) => (
+          <button key={c.id} onClick={() => setNode(c.to)}>
+            {c.label}
+            <ChevronRight />
+          </button>
+        ))}
+      {item.kind === "challenge" && (
+        <>
+          <p>Simulate a full solve without submitting an answer or changing real scores.</p>
+          {!!(item.rewards.keys.length + item.rewards.incantations.length) && (
+            <Rewards items={item.rewards} concealPhrases />
+          )}
+          <button className="primary" onClick={solve}>
+            <CheckCircle2 />
+            Simulate solve
+          </button>
+        </>
+      )}
+      {(!current?.choices.length || readOnly) && (
+        <button className={item.kind === "challenge" ? "" : "primary"} onClick={finish}>
           Continue exploring
         </button>
       )}
@@ -138,7 +156,9 @@ function Studio() {
   const { scenes, designs } = history.present;
   const targets = useMemo(() => designTargets(game, maps), [game, maps]);
   const [role, setRole] = useState("");
-  const [discovered, setDiscovered] = useState([]);
+  const [run, setRun] = useState(newRun);
+  const inventory = useMemo(() => previewInventory(game, run), [game, run]);
+  const walkMap = useMemo(() => previewMap(map, run.milestones), [map, run.milestones]);
 
   const scene = scenes.find((s) => s.map === map.id);
   const [walk, setWalk] = useState(false),
@@ -158,8 +178,7 @@ function Studio() {
     [error, setError] = useState("");
   const [chosenFiles, setChosenFiles] = useState([]),
     [dirty, setDirty] = useState(false);
-  const [unlocked, setUnlocked] = useState([]),
-    abort = useRef(null),
+  const abort = useRef(null),
     dragStart = useRef(null);
   const close = () => {
     setModal(null);
@@ -259,10 +278,9 @@ function Studio() {
         future: [],
       });
       setRole("");
-      setDiscovered([]);
+      setRun(newRun());
       const id = next.game.theme.world.startMap;
       setPlace({ map: id, pos: compiled.engine.mapInfo(id).spawn });
-      setUnlocked([]);
       setWalk(false);
       setSelected(null);
       setInstruction("");
@@ -349,28 +367,24 @@ function Studio() {
     if (modal || busy) return;
     const [dx, dy] = directions[i];
     const door = engine.transitionAt(map.id, place.pos.x + dx, place.pos.y + dy);
-    if (door?.lock && !unlocked.includes(door.id)) {
+    if (door?.lock && !run.unlocked.includes(door.id)) {
       setModal({ type: "lock", door, dx, dy });
       return;
     }
-    const next = engine.step(
-      place,
-      dx,
-      dy,
-      unlocked,
-      map.challenges.filter((c) => c.visibility !== "hidden"),
-    );
+    const next = engine.step(place, dx, dy, run.unlocked, walkMap.challenges);
     setPlace(next);
     if (next.map !== map.id) setNotice(engine.mapName(next.map));
   }
+  const near = walk
+    ? walkMap.anchors.filter((a) =>
+        a.kind === "challenge"
+          ? challengeDistance(a, place.pos) <= 2
+          : ["artifact", "character"].includes(a.kind) &&
+            entityInInteractionRange(a, map.id, place.pos.x, place.pos.y),
+      )
+    : [];
   function interact() {
     if (modal) return;
-    const near = map.anchors.filter((a) =>
-      a.kind === "challenge"
-        ? a.visibility !== "hidden" && challengeDistance(a, place.pos) <= 2
-        : ["artifact", "character"].includes(a.kind) &&
-          entityInInteractionRange(a, map.id, place.pos.x, place.pos.y),
-    );
     if (!near.length) setNotice("Move closer to an object to interact.");
     else setModal(near.length === 1 ? { type: "interaction", item: near[0] } : { type: "choose", near });
   }
@@ -383,11 +397,11 @@ function Studio() {
       walk
         ? Object.fromEntries(
             Object.entries(designs).filter(
-              ([key]) => !key.startsWith("artifact:") || discovered.includes(key),
+              ([key]) => !key.startsWith("artifact:") || run.visits.has(key.slice("artifact:".length)),
             ),
           )
         : designs,
-    [designs, walk, discovered],
+    [designs, walk, run.visits],
   );
   const visibleMaps = maps.filter((m) => m.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const displayScene = preview?.find((s) => s.map === map.id) || scene;
@@ -580,8 +594,15 @@ function Studio() {
         )}
         <Stage
           engine={engine}
-          map={map}
+          map={walk ? walkMap : map}
           scene={displayScene}
+          nearby={near}
+          inventoryCount={inventory.count}
+          unlockedRoutes={run.unlocked}
+          allRewards={run.allRewards}
+          onInventory={() => {
+            if (!busy && !modal) setModal({ type: "inventory" });
+          }}
           designs={displayedDesigns}
           playerId={role || targets.find((t) => t.kind === "player")?.id}
           selected={selected}
@@ -900,12 +921,57 @@ function Studio() {
           />
         </Modal>
       )}
+      {modal?.type === "inventory" && (
+        <Modal
+          title="Inventory"
+          onClose={close}
+          onKeyDown={(e) => {
+            if (e.key.toLowerCase() === "i" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+              e.preventDefault();
+              e.stopPropagation();
+              close();
+            }
+          }}
+        >
+          <Inventory
+            items={inventory}
+            run={run}
+            engine={engine}
+            close={close}
+            toggleRewards={() => setRun((prev) => ({ ...prev, allRewards: !prev.allRewards }))}
+            reset={() => {
+              setRun(newRun());
+              go(start);
+              close();
+              setNotice("Preview reset. Back at " + engine.mapName(start) + ".");
+            }}
+          />
+        </Modal>
+      )}
       {modal?.type === "interaction" && (
         <Interaction
           item={modal.item}
-          close={() => {
-            if (modal.item.kind === "artifact")
-              setDiscovered((prev) => [...new Set([...prev, targetKey(modal.item)])]);
+          previous={run.visits.get(modal.item.id)}
+          solve={() => {
+            const item = modal.item;
+            setRun((prev) => completeChallenge(prev, item));
+            const rewards = [...item.rewards.keys.map((k) => k + " key")];
+            const n = item.rewards.incantations.length;
+            if (n) rewards.push(n + " incantation" + (n === 1 ? "" : "s"));
+            setNotice(
+              rewards.length
+                ? "Simulated solve · " + rewards.join(" · ")
+                : "Simulated solve · " + item.name,
+            );
+            close();
+          }}
+          close={(node) => {
+            const item = modal.item;
+            if (item.kind !== "challenge") {
+              if (item.kind === "artifact" && !run.visits.has(item.id))
+                setNotice("Discovered " + item.name + " · Press I to review");
+              setRun((prev) => visitEntity(prev, item, node));
+            }
             close();
           }}
         />
@@ -922,22 +988,21 @@ function Studio() {
       )}
       {modal?.type === "lock" && (
         <Modal title="Locked route" onClose={close}>
-          <p>
-            This route requires{" "}
-            {modal.door.lock.type === "key" ? "a " + modal.door.lock.color + " key" : "an incantation"}.
-            You can bypass the lock in this preview without changing the game.
-          </p>
-          <button
-            className="primary"
-            onClick={() => {
-              const next = [...unlocked, modal.door.id];
-              setUnlocked(next);
-              setPlace(engine.step(place, modal.dx, modal.dy, next, map.challenges));
+          <RouteLock
+            door={modal.door}
+            destination={engine.mapName(modal.door.to)}
+            items={inventory}
+            open={(bypass) => {
+              const unlocked = [...run.unlocked, modal.door.id];
+              const next = engine.step(place, modal.dx, modal.dy, unlocked, walkMap.challenges);
+              setRun({ ...run, unlocked });
+              setPlace(next);
+              setNotice(
+                (bypass ? "Preview bypass" : "Route unlocked") + " · " + engine.mapName(next.map),
+              );
               close();
             }}
-          >
-            Preview destination
-          </button>
+          />
         </Modal>
       )}
       {modal?.type === "load" && (

@@ -28,6 +28,14 @@ For development use `npm --prefix studio run dev` and open the local URL it prin
 
 In both the walkthrough and the third-person game, objects between you and the camera fade so you can see your character. The camera eases closer to clear tall obstacles and returns to your chosen zoom as the view clears. Faded objects still follow the same collision and interaction rules.
 
+## Test inventory and progression in Walk through
+
+- Press **Enter** near a challenge and choose **Simulate solve**. This grants its full rewards once and satisfies prerequisites. Choosing **Continue exploring** skips the solve. Dialogue endings can also unlock later interactions.
+- Press **I** or click **Inventory** to review reusable keys, incantations and discovered artifacts. Inspect hidden artifacts on their exact tile. Expand an artifact in the backpack to reread its last message.
+- At a locked route, choose a key or select or type the incantation. For a shortcut, turn on **Test with all rewards** to borrow every visible challenge reward or choose **Bypass lock for preview** at one route. Turning off borrowed rewards keeps earned items and open routes.
+- Try the sample by selecting **Server Vault → Walk through**. Move forward twice, inspect **Access code** and simulate a solve. Continue forward to the lock, select the blue key and choose **Use selected key** to enter Signal Tower.
+- Progress stays in this tab across rooms and preview sessions. **Inventory → Reset preview → Reset and restart** clears preview progress and returns to the starting room. Loading an adventure or reloading the page also clears it. Preview items, solves and unlocks never enter the ZIP or the live game.
+
 ## Design characters and interactive objects
 
 1. Open **Asset designer**, or select an object in **Scene objects** and choose **Edit appearance**. Select **Player spawn** to edit player roles. On narrow screens, open the inspector and choose **Design characters & objects**.

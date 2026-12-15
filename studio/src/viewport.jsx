@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useEffect, useRef, useState } from "react";
 import {
+  Backpack,
   Box,
   Map as MapIcon,
   Maximize,
@@ -21,8 +22,6 @@ import {
 } from "lucide-react";
 import { renderRoom } from "../../lib/scene-renderer.mjs";
 import { palettes, key } from "../../lib/studio-scene.mjs";
-import { entityInInteractionRange } from "../../lib/non-player-entities.mjs";
-import { challengeDistance } from "../../lib/challenge-icon.mjs";
 
 const WALK_INTERVAL = 178;
 
@@ -122,6 +121,11 @@ export function Stage({
   place,
   onStep,
   onInteract,
+  onInventory,
+  nearby,
+  inventoryCount,
+  unlockedRoutes,
+  allRewards,
   onNotice,
 }) {
   const [mode, setMode] = useState("3d"),
@@ -135,18 +139,10 @@ export function Stage({
   const pos = place.pos;
   const latest = useRef(null);
   useLayoutEffect(() => {
-    latest.current = { onStep, onInteract, onNotice, onSelect, pos };
+    latest.current = { onStep, onInteract, onInventory, onNotice, onSelect, pos };
   });
   const [failed, setFailed] = useState(false);
   const is3D = walk || mode === "3d";
-  const nearby = walk
-    ? map.anchors.filter((a) =>
-        a.kind === "challenge"
-          ? a.visibility !== "hidden" && challengeDistance(a, pos) <= 2
-          : ["character", "artifact"].includes(a.kind) &&
-            entityInInteractionRange(a, map.id, pos.x, pos.y),
-      )
-    : [];
   useEffect(() => {
     const data = media[map.background];
     if (is3D || !data || !background.current) return;
@@ -177,7 +173,8 @@ export function Stage({
         walk,
         stepInterval: WALK_INTERVAL,
         editing: !walk,
-        challenges: map.challenges.filter((c) => !walk || c.visibility !== "hidden"),
+        challenges: map.challenges,
+        unlockedRoutes: walk ? unlockedRoutes : [],
         entities: map.entities,
         initialView: walk ? walkView.current : view.current?.id === map.id ? view.current.view : null,
         onSelect: (item) => latest.current.onSelect(item),
@@ -198,7 +195,7 @@ export function Stage({
       }
       renderer.current = null;
     };
-  }, [is3D, engine, map, scene, designs, playerId, walk, setWalk]);
+  }, [is3D, engine, map, scene, designs, playerId, walk, setWalk, unlockedRoutes]);
   useEffect(() => {
     renderer.current?.select(walk ? null : selected?.location || selected);
   }, [selected, scene, designs, playerId, walk, is3D]);
@@ -220,6 +217,12 @@ export function Stage({
       if (!walk) return;
       const k = e.key.toLowerCase(),
         i = { w: 0, d: 1, s: 2, a: 3, arrowup: 0, arrowright: 1, arrowdown: 2, arrowleft: 3 }[k];
+      if (k === "i" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing) {
+        e.preventDefault();
+        stop();
+        if (!e.repeat) latest.current.onInventory();
+        return;
+      }
       if (e.key === "Enter") {
         if (
           e.defaultPrevented ||
@@ -233,6 +236,7 @@ export function Stage({
           return;
         e.preventDefault();
         if (e.repeat) return;
+        stop();
         latest.current.onInteract();
         return;
       }
@@ -242,7 +246,10 @@ export function Stage({
       if (timer) clearInterval(timer);
       held = k;
       direction(i);
-      timer = setInterval(() => direction(i), WALK_INTERVAL);
+      timer = setInterval(() => {
+        if (document.querySelector("dialog[open]")) stop();
+        else direction(i);
+      }, WALK_INTERVAL);
     };
     let held, timer;
     const stop = () => {
@@ -282,19 +289,22 @@ export function Stage({
           tabIndex={walk ? 0 : undefined}
           aria-label={
             walk
-              ? "Walkthrough. Move with WASD or arrow keys and press Enter to inspect."
+              ? "Walkthrough. Move with WASD or arrow keys and press Enter to inspect or I for inventory."
               : "3D scene. Drag to orbit and scroll to zoom."
           }
         />
       ) : (
         <Blueprint {...{ map, scene, onSelect, selected, background, image: !!media[map.background] }} />
       )}
-      <div className="tools">
+      <div className={walk ? "tools walk-tools" : "tools"}>
         {walk ? (
           <div className="seg">
             <span>
               <Footprints />
-              {map.name} · Preview
+              <b>
+                {map.name}
+                <span className="preview-label"> · Preview</span>
+              </b>
             </span>
           </div>
         ) : (
@@ -304,6 +314,24 @@ export function Stage({
           </div>
         )}
         <div className="toolgroup">
+          {walk && (
+            <button
+              className="bag-button"
+              aria-label="Inventory"
+              aria-keyshortcuts="i"
+              aria-haspopup="dialog"
+              title="Inventory (I)"
+              onClick={() => {
+                canvas.current?.focus({ preventScroll: true });
+                onInventory();
+              }}
+            >
+              <Backpack />
+              <span>Inventory</span>
+              <span className="count">{allRewards ? "All" : inventoryCount}</span>
+              <kbd>I</kbd>
+            </button>
+          )}
           {!walk && (
             <button
               title={full ? "Exit fullscreen" : "Expand viewport"}
@@ -380,7 +408,7 @@ export function Stage({
           </div>
           <div className="walkinfo">
             {nearby.length > 0 && (
-              <button className="primary" aria-keyshortcuts="Enter" onClick={() => onInteract(nearby)}>
+              <button className="primary" aria-keyshortcuts="Enter" onClick={onInteract}>
                 <kbd>Enter</kbd> {nearby.length > 1 ? "Choose interaction" : nearby[0].name}
               </button>
             )}

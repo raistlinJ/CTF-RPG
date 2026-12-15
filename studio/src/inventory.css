@@ -1,0 +1,170 @@
+.walk-tools .seg {
+  min-width: 0;
+}
+.walk-tools .seg > span {
+  min-width: 0;
+  overflow: hidden;
+}
+.walk-tools .seg .preview-label {
+  display: inline;
+  padding: 0;
+}
+.walkinfo kbd {
+  color: inherit;
+}
+.app:has(.walk-tools) .notice {
+  max-width: min(85vw, 520px);
+  overflow-wrap: anywhere;
+  max-height: 7em;
+  overflow: hidden;
+}
+.walk-tools .seg b {
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.walk-tools .bag-button {
+  background: #151a24ed;
+  color: var(--text);
+  border-color: #ffffff30;
+}
+.bag-button kbd {
+  padding: 2px 5px;
+  border: 1px solid #485364;
+  border-radius: 4px;
+}
+.bag-button .count {
+  color: var(--mint);
+}
+.bag,
+.bag section,
+.bag-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.bag-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #1c3333;
+  color: var(--mint);
+}
+.bag-head p {
+  color: #afd0cd;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.bag-head svg:first-child {
+  width: 26px;
+  height: 26px;
+}
+.bag section {
+  padding: 6px 0 15px;
+  border-bottom: 1px solid var(--line);
+}
+.bag section h3 .count {
+  margin-left: auto;
+}
+.bag-items {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.bag-items span,
+.bag-items button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 7px;
+  padding: 9px 12px;
+  background: #242a35;
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.bag-items svg {
+  color: #c6adff;
+}
+.bag-items button[aria-pressed="true"] {
+  border-color: var(--mint);
+  background: #183831;
+}
+.bag details {
+  background: var(--raised);
+  border-radius: 7px;
+  padding: 11px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.bag summary {
+  cursor: pointer;
+}
+.bag summary small {
+  margin-left: 5px;
+}
+.bag details p {
+  padding-top: 9px;
+}
+.dialog-inner label.bag-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  margin-top: 2px;
+}
+.bag-toggle input {
+  accent-color: var(--mint);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.bag-toggle + p {
+  font-size: 12px;
+  margin-top: -5px;
+}
+.bag .row {
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.bag .row button {
+  flex: auto;
+}
+.bag-confirm {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.route-lock input {
+  border: 1px solid #394253;
+  border-radius: 6px;
+  padding: 12px;
+  background: #11151c;
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .walk-tools .bag-button {
+    padding: 7px 9px;
+    gap: 5px;
+  }
+  .walk-tools .bag-button span:not(.count),
+  .walk-tools .bag-button kbd {
+    display: none;
+  }
+  .walk-tools .toolgroup {
+    flex-shrink: 0;
+  }
+  .walk-tools .seg > span {
+    padding: 6px;
+  }
+  .walk-tools .seg .preview-label {
+    display: none;
+  }
+}

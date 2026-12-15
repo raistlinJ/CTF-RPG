@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { readProject } from "../src/project.mjs";
+import { readProject, writeProject } from "../src/project.mjs";
+import { demo } from "../src/demo.mjs";
 
 test("Walk through a room, preview a model edit, then convert and reopen an adventure", async (t) => {
   const listen = async (server) => {
@@ -177,5 +178,76 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
   await load([await save()]);
   assert.equal(await page.locator(".maprow").count(), count);
   assert.equal(await button("Foundry").getAttribute("aria-pressed"), "true");
+  // Exercise the same route first with a key, then with an incantation.
+  const sample = demo();
+  const upload = async () =>
+    load({
+      name: "walkthrough.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from(writeProject(sample, sample.game.theme.studio.scenes)),
+    });
+  async function vault() {
+    await upload();
+    await page.getByRole("button", { name: /Server Vault floor plan/ }).click();
+    await click("Walk through");
+    await page.keyboard.press("w");
+    await page.keyboard.press("w");
+    await button("Enter Access code").waitFor();
+  }
+  const advance = async () => {
+    for (let i = 0; i < 4; i++) await page.keyboard.press("w");
+    await page.getByRole("dialog", { name: "Locked route" }).waitFor();
+  };
+  await vault();
+  await advance();
+  assert.ok(await button("Use selected key").isDisabled());
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Enter");
+  await click("Simulate solve");
+  await page.keyboard.press("i");
+  await page.getByRole("dialog", { name: "Inventory" }).getByText("blue key").waitFor();
+  await page.keyboard.press("i");
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  await page.keyboard.press("w");
+  await click("blue key");
+  await click("Use selected key");
+  await page
+    .locator(".walk-tools")
+    .getByText(/Signal Tower/)
+    .waitFor();
+  await click("Exit preview");
+  const roundTrip = await readProject([await readFile(await save())]);
+  assert.deepEqual(roundTrip.game, sample.game);
+  await click("Walk through");
+  await click("Inventory");
+  await page.getByText("1 simulated solve · 1 open route").waitFor();
+  await click("Reset preview");
+  await click("Reset and restart");
+  await page
+    .locator(".walk-tools")
+    .getByText(/Reactor Hall/)
+    .waitFor();
+  await click("Inventory");
+  await page.getByText("0 simulated solves · 0 open routes").waitFor();
+  await click("Continue exploring");
+  await click("Exit preview");
+
+  sample.game.challenges[3].rewards = { keys: [], incantations: ["Northern lights"] };
+  sample.game.theme.world.transports[3].lock = { type: "incantation", phrase: "northern LIGHTS" };
+  await vault();
+  await click("Inventory");
+  await page.getByLabel("Test with all rewards").check();
+  await click("Continue exploring");
+  await advance();
+  await page.getByLabel("Incantation", { exact: true }).fill("wrong");
+  await click("Submit incantation");
+  await page.getByRole("alert").waitFor();
+  await page.getByLabel("Incantation", { exact: true }).fill("northern");
+  await click("Northern lights");
+  await click("Submit incantation");
+  await page
+    .locator(".walk-tools")
+    .getByText(/Signal Tower/)
+    .waitFor();
   assert.deepEqual(errors, []);
 });
