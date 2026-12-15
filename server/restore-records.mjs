@@ -246,10 +246,10 @@ export async function restoreRecords(db, snapshot, revisions) {
       a.submitted_at,
     );
   const hints = queueSQL(
-    "INSERT INTO purchased_hints(user,challenge,hint,cost,reward_cost,paid_upfront) VALUES(?,?,?,?,?,?)",
+    "INSERT INTO purchased_hints(user,challenge,hint,cost,reward_cost,paid_upfront,purchased_at) VALUES(?,?,?,?,?,?,?)",
   );
   for (const r of snapshot.purchasedHints)
-    hints(r.user, r.challenge, r.hint, r.cost, JSON.stringify(r.rewardCost), +r.paidUpfront);
+    hints(r.user, r.challenge, r.hint, r.cost, JSON.stringify(r.rewardCost), +r.paidUpfront, r.purchasedAt ?? null);
   queueSQL("INSERT INTO challenge_catalog(id,payload,revision) VALUES('active',?,?)")(
     JSON.stringify(snapshot.challenges),
     contentRevision + 1,

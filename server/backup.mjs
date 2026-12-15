@@ -49,6 +49,7 @@ const purchase = z
     cost: z.number().int().min(0).max(10000),
     rewardCost: rewardsSchema.default({keys:[],incantations:[]}),
     paidUpfront: z.boolean().default(false),
+    purchasedAt: z.number().int().nonnegative().nullable().default(null),
   })
   .strict();
 export function validateSnapshot(input) {
@@ -357,7 +358,7 @@ export async function createSnapshot({ db, config, challenges, theme }) {
       .bind(),
     db
       .prepare(
-        "SELECT user,challenge,hint,cost,reward_cost,paid_upfront FROM purchased_hints ORDER BY user,challenge,hint",
+        "SELECT user,challenge,hint,cost,reward_cost,paid_upfront,purchased_at FROM purchased_hints ORDER BY user,challenge,hint",
       )
       .bind(),
     db
@@ -456,7 +457,7 @@ export async function createSnapshot({ db, config, challenges, theme }) {
     entityDialogueOutputs: (await db.prepare("SELECT user,entity,node FROM entity_dialogue_outputs ORDER BY user,entity,node").bind().all()).results,
     entityEmojiDiscoveries: (await db.prepare("SELECT user,entity,emoji,discovered_at FROM entity_emoji_discoveries ORDER BY user,entity,emoji").bind().all()).results,
     cutscenes: (await db.prepare("SELECT user,challenge,phase FROM challenge_cutscenes ORDER BY user,challenge,phase").bind().all()).results,
-    purchasedHints: hints.results.map(({reward_cost,paid_upfront,...r}) => ({...r,rewardCost:JSON.parse(reward_cost),paidUpfront:!!paid_upfront})),
+    purchasedHints: hints.results.map(({reward_cost,paid_upfront,purchased_at,...r}) => ({...r,purchasedAt:purchased_at,rewardCost:JSON.parse(reward_cost),paidUpfront:!!paid_upfront})),
     writtenResponses: responses.results.map(({rewards_payload,...r}) => ({...r,rewards:JSON.parse(rewards_payload)})),
     earnedRewards: (await db.prepare("SELECT user,challenge,payload FROM earned_rewards ORDER BY user,challenge").bind().all()).results.map(({payload,...r}) => ({...r,rewards:JSON.parse(payload)})),
     unlockedTransports: (await db.prepare("SELECT user,transport,signature FROM unlocked_transports ORDER BY user,transport").bind().all()).results,

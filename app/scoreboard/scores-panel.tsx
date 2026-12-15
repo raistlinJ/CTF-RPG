@@ -61,6 +61,6 @@ export default function ScoresPanel({ allowModeSwitch = true, onViewerAdmin }: {
         <div><h2>{p.username}{p.isYou && <span>{mode === "team" ? "Your team" : "You"}</span>}</h2><p>{mode === "team" ? "Team total" : `${heroes[p.hero || ""] || p.hero} · ${p.completed} ${p.completed === 1 ? "treasure" : "treasures"}`}</p></div>
         <strong>{p.score.toLocaleString()}<small>points</small></strong>
       </div>)}</div>}
-    <p className="roster-note">Tied scores share a rank. Earned totals exclude admins and disabled accounts.</p>
+    <p className="roster-note">{mode === "team" ? "When teams tie, the team that reached the score first ranks higher." : "Tied scores share a rank."} Earned totals exclude admins and disabled accounts.</p>
   </section>;
 }

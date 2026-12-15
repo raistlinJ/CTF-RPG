@@ -62,44 +62,75 @@ export async function messageStats(db, features, team, userId, admin, config = {
   const allowed = [...received.filter(m=>(m.recipient_user === null || m.recipient_user === userId) && m.sender_user !== (userId || null) && (m.sender_team === null || !context?.isMuted(m.sender_user))),...instructors.filter(m=>!context?.isMuted(m.sender_user))];
   return {receivedCount:allowed.reduce((sum,m)=>sum+m.count,0),latestMessageAt:Math.max(0,...allowed.map(m=>m.latest || 0))};
 }
-export function sharedTeamScores(db, config) {
-  return sharedAggregate(db,"team-scores",()=>teamScores(db,config));
+export function sharedTeamStandings(db, config) {
+  return sharedAggregate(db, "team-standings", () => teamStandings(db, config));
 }
 export async function teamScores(db, config, includeDisabled = false) {
-  const scores = new Map();
+  const standings = await teamStandings(db, config, includeDisabled);
+  return new Map([...standings].map(([id, row]) => [id, row.score]));
+}
+
+// Use the first visit to the current total, even if a later hint took the team
+// below that score and they earned it back. Gifts are separate from hint spend.
+function standing(events) {
+  let earned = 0, gifted = 0, score = 0;
+  const first = new Map();
+  for (const {at, points, gift} of events.sort((a, b) => a.at - b.at)) {
+    if (gift) gifted += points;
+    else earned += points;
+    score = Math.max(0, earned) + gifted;
+    if (score > 0 && at && !first.has(score)) first.set(score, at);
+  }
+  return {score, reachedAt: first.get(score) ?? Infinity};
+}
+
+export function compareTeams(a, b) {
+  return b.score - a.score || (a.reachedAt === b.reachedAt ? 0 : a.reachedAt - b.reachedAt);
+}
+
+export async function teamStandings(db, config, includeDisabled = false) {
   const registrationOpen = (await registrationSettings(db, config)).allowRegistration;
-  const rows = (
-    await db
-      .prepare(
-        `SELECT m.team,s.username,s.role,s.managed,s.provisioned,solved.challenge,COALESCE(solved.points,0) AS score FROM team_members m JOIN students s ON s.id=m.user LEFT JOIN solved ON solved.user=s.id WHERE s.disabled=0 ${includeDisabled ? '' : 'AND EXISTS(SELECT 1 FROM teams t WHERE t.id=m.team AND t.disabled=0)'}`,
-      )
-      .bind()
-      .all()
-  ).results;
-  const awards = new Map();
-  const eligibleMembers = new Set();
+  const rows = (await db.prepare(`
+    SELECT m.team,s.username,s.role,s.managed,s.provisioned,solved.challenge,
+      COALESCE(solved.points,0) AS score, COALESCE(w.graded_at,a.first_correct) AS at
+    FROM team_members m JOIN students s ON s.id=m.user
+    LEFT JOIN solved ON solved.user=s.id
+    LEFT JOIN written_responses w ON w.user=s.id AND w.challenge=solved.challenge
+    LEFT JOIN (
+      SELECT user,challenge,MIN(submitted_at) AS first_correct
+      FROM answer_attempts WHERE correct=1 GROUP BY user,challenge
+    ) a ON a.user=s.id AND a.challenge=solved.challenge
+    WHERE s.disabled=0 ${includeDisabled ? '' : 'AND EXISTS(SELECT 1 FROM teams t WHERE t.id=m.team AND t.disabled=0)'}
+  `).bind().all()).results;
+  const awards = new Map(), eligibleMembers = new Set(), events = new Map();
+  function record(team, at, points, gift = false) {
+    if (!events.has(team)) events.set(team, []);
+    if (points) events.get(team).push({at: at ?? 0, points, gift});
+  }
   for (const r of rows) {
-    const cfg = config.accounts.users.find((a) => a.username === r.username);
-    if (
-      (r.managed ? r.role : cfg?.role || "student") === "student" &&
-      (registrationOpen || cfg || r.provisioned)
-    ) {
-      eligibleMembers.add(r.username);
-      const key = JSON.stringify([r.team, r.challenge]);
-      const previous = awards.get(key) || 0;
-      scores.set(r.team, (scores.get(r.team) || 0) + Math.max(0, r.score - previous));
-      awards.set(key, Math.max(previous, r.score));
-    }
+    const cfg = config.accounts.users.find(a => a.username === r.username);
+    if ((r.managed ? r.role : cfg?.role || "student") !== "student" ||
+        !(registrationOpen || cfg || r.provisioned)) continue;
+    eligibleMembers.add(r.username);
+    // Legacy duplicates contribute only the highest award, once per team.
+    const key = JSON.stringify([r.team, r.challenge]);
+    const previous = awards.get(key);
+    if (!previous || r.score > previous.score ||
+        (r.score === previous.score && (r.at ?? Infinity) < (previous.at ?? Infinity)))
+      awards.set(key, r);
   }
-  const hintSpends = (await db.prepare(`SELECT m.team,s.username,SUM(p.cost) AS cost
+  for (const r of awards.values()) record(r.team, r.at, r.score);
+  const hints = (await db.prepare(`SELECT m.team,s.username,p.cost,p.purchased_at
     FROM purchased_hints p JOIN team_members m ON m.user=p.user JOIN students s ON s.id=p.user
-    WHERE p.paid_upfront=1 GROUP BY m.team,s.username`).bind().all()).results;
-  for (const row of hintSpends) {
-    if (eligibleMembers.has(row.username)) scores.set(row.team, Math.max(0, (scores.get(row.team) || 0) - row.cost));
+    WHERE p.paid_upfront=1 AND p.cost>0`).bind().all()).results;
+  for (const r of hints) {
+    // Older purchases have no time. Deduct them before replaying dated awards.
+    if (eligibleMembers.has(r.username)) record(r.team, r.purchased_at, -r.cost);
   }
-  const gifts = (await db.prepare(`SELECT team,SUM(points) AS points FROM team_point_awards ${includeDisabled ? '' : 'WHERE EXISTS(SELECT 1 FROM teams t WHERE t.id=team_point_awards.team AND t.disabled=0)'} GROUP BY team`).bind().all()).results;
-  for (const gift of gifts) scores.set(gift.team, (scores.get(gift.team) || 0) + gift.points);
-  return scores;
+  const gifts = (await db.prepare(`SELECT team,points,created_at FROM team_point_awards
+    ${includeDisabled ? '' : 'WHERE EXISTS(SELECT 1 FROM teams t WHERE t.id=team_point_awards.team AND t.disabled=0)'}`).bind().all()).results;
+  for (const gift of gifts) record(gift.team, gift.created_at, gift.points, true);
+  return new Map([...events].map(([team, history]) => [team, standing(history)]));
 }
 export async function handleTeamSocial(
   req,

@@ -176,16 +176,19 @@ test('hint item prices survive content packs, backups and restoration; older sna
     assert.deepEqual(content.challenges[0].hints[0].rewardCost.keys,['red']);
     const snapshot=await createSnapshot({db,config,challenges});
     assert.equal(snapshot.purchasedHints[0].paidUpfront,true);
+    assert.ok(snapshot.purchasedHints[0].purchasedAt > 0);
     assert.deepEqual(snapshot.purchasedHints[0].rewardCost,{keys:['red'],incantations:['saffron stars align']});
-    const legacy=validateSnapshot({...snapshot,purchasedHints:snapshot.purchasedHints.map(row=>{const old={...row};delete old.rewardCost;delete old.paidUpfront;return old;})});
+    const legacy=validateSnapshot({...snapshot,purchasedHints:snapshot.purchasedHints.map(row=>{const old={...row};delete old.rewardCost;delete old.paidUpfront;delete old.purchasedAt;return old;})});
     assert.deepEqual(legacy.purchasedHints[0].rewardCost,empty);
     assert.equal(legacy.purchasedHints[0].paidUpfront,false);
+    assert.equal(legacy.purchasedHints[0].purchasedAt,null);
     folder=mkdtempSync(resolve(tmpdir(),'quest-hint-rewards-'));
     for(const directory of ['server','lib','themes'])cpSync(directory,resolve(folder,directory),{recursive:true});
     symlinkSync(resolve('node_modules'),resolve(folder,'node_modules'),'dir');
     const file=resolve(folder,'backup.json'),path=resolve(folder,'restored.sqlite');writeFileSync(file,JSON.stringify(snapshot));
     const r=spawnSync(process.execPath,[resolve(folder,'server/restore.mjs'),file],{env:{...process.env,DATABASE_PATH:path},encoding:'utf8'});assert.equal(r.status,0,r.stderr);
     const restored=new DatabaseSync(path);try {
+      assert.equal(restored.prepare("SELECT purchased_at FROM purchased_hints WHERE challenge='quest'").get().purchased_at,snapshot.purchasedHints[0].purchasedAt);
       assert.deepEqual(JSON.parse(restored.prepare("SELECT reward_cost FROM purchased_hints WHERE challenge='quest'").get().reward_cost),snapshot.purchasedHints[0].rewardCost);
       assert.deepEqual(JSON.parse(restored.prepare('SELECT rewards_payload FROM written_responses').get().rewards_payload),{keys:['blue'],incantations:['Blue moon']});
       const restoredApi=createApi({db:createSQLiteAdapter(restored),config,challenges});

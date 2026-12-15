@@ -7,7 +7,8 @@ import { challengeSettings, visibleChallenges } from "./challenge-visibility.mjs
 import {
   teamFeatures,
   messageStats,
-  sharedTeamScores as teamScores,
+  sharedTeamStandings,
+  compareTeams,
   teamPolicy,
 } from "./team-social.mjs";
 import { scoreboardSettings } from "./social-controls.mjs";
@@ -97,15 +98,12 @@ export async function handlePresence(
     now = Date.now(),
     fallback = config.presence?.visibility || "team";
   const features = await teamFeatures(db, config);
-  const scores =
-    features.scores || features.everyone.scores
-      ? await teamScores(db, config)
-      : new Map();
-  const best = Math.max(0, ...scores.values());
+  const standings = features.scores || features.everyone.scores
+    ? await sharedTeamStandings(db, config) : new Map();
+  const leader = [...standings.values()].sort(compareTeams)[0];
   const crowned = (team, own) =>
-    !!team &&
-    best > 0 &&
-    scores.get(team) === best &&
+    !!team && !!leader && leader.score > 0 && standings.has(team) &&
+    compareTeams(standings.get(team), leader) === 0 &&
     teamPolicy(features, admin || own).scores;
   const counts = await sharedAggregate(db,"challenge-solve-counts",async () => (await db.prepare("SELECT challenge,COUNT(*) AS count FROM solved GROUP BY challenge").bind().all()).results);
   const countByChallenge = new Map(counts.map(r=>[r.challenge,r.count]));

@@ -28,7 +28,8 @@ import {
   handleSocialControls,
 } from "./social-controls.mjs";
 import {
-  teamScores,
+  teamStandings,
+  compareTeams,
   teamFeatures,
   teamLabel,
   teamPolicy,
@@ -601,7 +602,7 @@ function createRequestApi({
         return json({ error: "Choose user or team scores." }, 400);
       const mode = admin ? requestedMode || settings.mode : "team";
       if (mode === "team") {
-        const totals = await teamScores(db, config),
+        const standings = await teamStandings(db, config),
           features = await teamFeatures(db, config);
         const own = u
           ? await db
@@ -624,23 +625,17 @@ function createRequestApi({
                 platformAdmin || u?.role === "admin" || own?.team === t.id,
               ),
             ),
-            score: totals.get(t.id) || 0,
+            ...standings.get(t.id) || { score: 0, reachedAt: Infinity },
             isYou: own?.team === t.id,
           }))
-          .sort(
-            (a, b) => b.score - a.score || a.username.localeCompare(b.username),
-          );
-        let rank = 0,
-          lastScore;
+          .sort((a, b) => compareTeams(a, b) || a.username.localeCompare(b.username));
+        let rank = 0;
         return json({
           mode: "team",
           admin,
           players: teams.map((t, i) => {
-            if (t.score !== lastScore) {
-              rank = i + 1;
-              lastScore = t.score;
-            }
-            return { ...t, rank };
+            if (!i || compareTeams(teams[i - 1], t)) rank = i + 1;
+            return { id: t.id, username: t.username, score: t.score, isYou: t.isYou, rank };
           }),
         });
       }
@@ -1161,10 +1156,10 @@ function createRequestApi({
           // One atomic statement prevents duplicate charges, shared-reward double spending, and purchase/solve races.
           await db
             .prepare(
-              `INSERT OR IGNORE INTO purchased_hints(user,challenge,hint,cost,reward_cost,paid_upfront)
-            SELECT ?,?,?,?,?,1 WHERE ${unsolvedForTeamSQL} AND NOT EXISTS(SELECT 1 FROM written_responses WHERE user IN (${completionUsersSQL()}) AND challenge=?) AND NOT EXISTS(SELECT 1 FROM purchased_hints WHERE user IN (${completionUsersSQL()}) AND challenge=? AND hint=?) AND ${hintRewardAvailabilitySQL} AND ${expeditionBalanceSQL()}>=? AND ${gate}`,
+              `INSERT OR IGNORE INTO purchased_hints(user,challenge,hint,cost,reward_cost,paid_upfront,purchased_at)
+            SELECT ?,?,?,?,?,1,? WHERE ${unsolvedForTeamSQL} AND NOT EXISTS(SELECT 1 FROM written_responses WHERE user IN (${completionUsersSQL()}) AND challenge=?) AND NOT EXISTS(SELECT 1 FROM purchased_hints WHERE user IN (${completionUsersSQL()}) AND challenge=? AND hint=?) AND ${hintRewardAvailabilitySQL} AND ${expeditionBalanceSQL()}>=? AND ${gate}`,
             )
-            .bind(u.id, c.id, hint.id, hint.cost, rewardCost, u.id, c.id, u.id, c.id, u.id, c.id, hint.id, u.id, c.id, rewardCost, u.id, c.id, rewardCost, u.id, u.id, hint.cost, ...versions)
+            .bind(u.id, c.id, hint.id, hint.cost, rewardCost, Date.now(), u.id, c.id, u.id, c.id, u.id, c.id, hint.id, u.id, c.id, rewardCost, u.id, c.id, rewardCost, u.id, u.id, hint.cost, ...versions)
             .run();
           if (!(await db.prepare(`SELECT ${gate} AS valid`).bind(...versions).first())?.valid) return changed();
           const purchase = await db

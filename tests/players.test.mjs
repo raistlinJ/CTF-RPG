@@ -419,7 +419,7 @@ test("presence isolates teams, allows admin-controlled all/off, expires ghosts, 
   }
 });
 
-test("team crowns use global net team scores, share positive ties, update after awards and respect score visibility", async () => {
+test("team crowns use global net team scores, break ties by first arrival, update after awards and respect score visibility", async () => {
   const { sqlite, client } = setup();
   try {
     const admin = client(),
@@ -470,8 +470,10 @@ test("team crowns use global net team scores, share positive ties, update after 
       false,
     );
     await other("/api/game", { id: "lantern", answer: "24" });
+    sqlite.exec("UPDATE answer_attempts SET submitted_at=CASE WHEN user=(SELECT id FROM students WHERE username='alice') THEN 1000 ELSE 2000 END");
     state = (await a("/api/presence", pos)).data;
-    assert.ok(state.players.every((p) => p.crowned));
+    assert.equal(state.self.crowned, true);
+    assert.equal(state.players.find(p => p.username === "bobby").crowned, false);
     await mate("/api/game", {
       id: "lantern",
       action: "hint",
@@ -480,7 +482,7 @@ test("team crowns use global net team scores, share positive ties, update after 
     await mate("/api/game", { id: "lantern", answer: "24" });
     await a("/api/presence", undefined, "DELETE");
     state = (await other("/api/presence", pos)).data;
-    assert.equal(state.self.crowned, true); // repeated teammate solves keep the teams tied
+    assert.equal(state.self.crowned, false); // repeats cannot move the original team’s time
     assert.ok(
       state.players.filter((p) => p.teammate === false).every((p) => p.crowned),
     );

@@ -80,7 +80,8 @@ test("player scoreboards always use teams while admin toggles respect visibility
     for (const [call,username] of [[a,"alice"],[b,"bobby"]]) await call("/api/auth",{username,password:"student-password",hero:"web",mode:"register"});
     const t1=(await a("/api/teams",{mode:"create",name:"Alpha",password:"team-password"})).data.team, t2=(await b("/api/teams",{mode:"create",name:"Beta",password:"team-password"})).data.team;
     for (const id of [t1.id,t2.id]) await admin("/api/admin/teams",{action:"gift",id,awardId:crypto.randomUUID(),points:50,comment:"Participation"});
-    let data=(await a("/api/scoreboard?mode=individual")).data; assert.equal(data.mode,"team"); assert.equal(data.admin,false); assert.deepEqual(data.players.map((p)=>p.rank),[1,1]); assert.deepEqual(data.players.map((p)=>p.username),["Alpha","Beta"]);
+    sqlite.prepare("UPDATE team_point_awards SET created_at=CASE WHEN team=? THEN 1000 ELSE 2000 END").run(t2.id);
+    let data=(await a("/api/scoreboard?mode=individual")).data; assert.equal(data.mode,"team"); assert.equal(data.admin,false); assert.deepEqual(data.players.map((p)=>p.rank),[1,2]); assert.deepEqual(data.players.map((p)=>p.username),["Beta","Alpha"]);
     assert.equal((await admin("/api/scoreboard?mode=individual")).data.mode,"individual"); assert.equal((await admin("/api/scoreboard?mode=team")).data.mode,"team"); assert.equal((await admin("/api/scoreboard?mode=bad")).status,400);
     const settings=(await admin("/api/admin/scoreboard")).data;
     await admin("/api/admin/scoreboard",{...settings,visibility:"admins"});
@@ -89,7 +90,39 @@ test("player scoreboards always use teams while admin toggles respect visibility
     assert.equal((await admin("/api/scoreboard?mode=team")).data.players.find((p)=>p.id===t1.id).score,80);
     sqlite.prepare("UPDATE students SET disabled=1 WHERE username='alice'").run();
     data=(await admin("/api/scoreboard?mode=team")).data; assert.equal(data.players.find((p)=>p.id===t1.id).score,50);
-    assert.deepEqual(data.players.map((p)=>p.rank),[1,1]); assert.ok(!(await admin("/api/scoreboard?mode=individual")).data.players.some((p)=>p.username==="alice"));
+    assert.deepEqual(data.players.map((p)=>p.rank),[1,2]); assert.ok(!(await admin("/api/scoreboard?mode=individual")).data.players.some((p)=>p.username==="alice"));
     assert.equal((await admin("/api/admin/scoreboard")).data.mode,settings.mode);
   } finally { sqlite.close(); }
+});
+
+test("earliest arrival at a team total wins, including returns after hint costs and exact ties", async () => {
+  const {sqlite,client} = fixture();
+  try {
+    const a = client(), b = client(), admin = client();
+    await admin("/api/auth",{username:"teacher",password:"teacher-password",hero:"web",mode:"login"});
+    for (const [call, username, name] of [[a,"alice","Alpha"],[b,"bobby","Beta"]]) {
+      await call("/api/auth",{username,password:"student-password",hero:"web",mode:"register"});
+      await call("/api/teams",{mode:"create",name,password:"team-password"});
+    }
+    const board = async (viewer = a) => (await viewer("/api/scoreboard?mode=team")).data.players.map(p => [p.username,p.score,p.rank]);
+    assert.deepEqual(await board(), [["Alpha",0,1],["Beta",0,1]]);
+    for (const call of [b,a,b]) await call("/api/game",{id:"lantern",answer:"24"});
+    sqlite.exec(`UPDATE answer_attempts SET submitted_at=CASE
+      WHEN user=(SELECT id FROM students WHERE username='alice') THEN 2000
+      WHEN rowid=(SELECT min(rowid) FROM answer_attempts) THEN 1000 ELSE 3000 END`);
+    const expected = [["Beta",100,1],["Alpha",100,2]];
+    assert.deepEqual(await board(), expected);
+    assert.deepEqual(await board(admin), expected);
+    const id = sqlite.prepare("SELECT id FROM students WHERE username='bobby'").get().id;
+    sqlite.prepare("INSERT INTO purchased_hints(user,challenge,hint,cost,paid_upfront,purchased_at) VALUES(?,'test','hint',5,1,4000)").run(id);
+    assert.deepEqual(await board(), [["Alpha",100,1],["Beta",95,2]]);
+    sqlite.prepare("INSERT INTO team_point_awards SELECT 'gift',team,5,'Great','teacher',5000 FROM team_members WHERE user=?").run(id);
+    assert.deepEqual(await board(), expected);
+    sqlite.exec("UPDATE answer_attempts SET submitted_at=2000 WHERE submitted_at=1000");
+    assert.deepEqual(await board(), [["Alpha",100,1],["Beta",100,1]]);
+    sqlite.exec("UPDATE purchased_hints SET purchased_at=1500");
+    assert.deepEqual(await board(), [["Alpha",100,1],["Beta",100,2]]);
+    sqlite.exec("UPDATE purchased_hints SET purchased_at=NULL");
+    assert.deepEqual(await board(), [["Alpha",100,1],["Beta",100,2]]);
+  } finally {sqlite.close();}
 });
