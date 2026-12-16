@@ -124,7 +124,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_created_id ON notifications(created
   if (!sqlite.prepare("PRAGMA table_info(purchased_hints)").all().some(c=>c.name==="purchased_at")) sqlite.exec("ALTER TABLE purchased_hints ADD COLUMN purchased_at INTEGER");
   sqlite.exec(`INSERT OR IGNORE INTO earned_rewards(user,challenge,payload) SELECT user,challenge,'{"keys":[],"incantations":[]}' FROM solved`);
   const presenceColumns = sqlite.prepare("PRAGMA table_info(player_presence)").all();
-  for (const name of ["offset_x", "offset_y"]) {
+  for (const name of ["offset_x", "offset_y", "typing_at"]) {
     if (!presenceColumns.some(c => c.name === name))
       sqlite.exec(`ALTER TABLE player_presence ADD COLUMN ${name} INTEGER NOT NULL DEFAULT 0`);
   }

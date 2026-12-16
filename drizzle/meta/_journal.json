@@ -274,6 +274,13 @@
       "when": 1797451200000,
       "tag": "0038_nearby_speech",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1797454800000,
+      "tag": "0039_nearby_typing",
+      "breakpoints": true
     }
   ]
 }

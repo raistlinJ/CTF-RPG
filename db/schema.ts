@@ -155,6 +155,7 @@ export const playerPresence = sqliteTable(
     y: integer("y").notNull(),
     offsetX: integer("offset_x").notNull().default(0),
     offsetY: integer("offset_y").notNull().default(0),
+    typingAt: integer("typing_at").notNull().default(0),
     themeRevision: integer("theme_revision").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

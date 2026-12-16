@@ -115,7 +115,7 @@ export default function ImmersiveMap(props: Props) {
   }, [scene, layout]);
   useLayoutEffect(() => {
     runtime.current?.player(pos, players, dance);
-  }, [pos, players, dance, props.self?.emote, props.self?.speech, props.teamEmojis]);
+  }, [pos, players, dance, props.self?.emote, props.self?.speech, props.self?.typingAt, props.teamEmojis]);
   return (
     <div className="world immersive-map">
       <canvas

@@ -15,7 +15,7 @@ import { scoreboardSettings } from "./social-controls.mjs";
 import { registrationSettings } from "./registration-settings.mjs";
 import { createWorld } from "../lib/world-data.mjs";
 import { EMOTE_DURATION_MS, isDanceEmote, isPresenceEmote } from "../lib/player-emotes.mjs";
-import { inEarshot, SPEECH_LIMIT, SPEECH_MS, speechText } from "../lib/nearby-chat.mjs";
+import { inEarshot, SPEECH_LIMIT, SPEECH_MS, TYPING_TTL_MS, speechText } from "../lib/nearby-chat.mjs";
 import { canMuteOther } from "./personal-mutes.mjs";
 import { teamEmojiActivity } from "./team-emojis.mjs";
 // Read-only presence requests share the reachable tile cache until the map changes.
@@ -129,10 +129,21 @@ export async function handlePresence(
     });
   // A send can only use the last accepted position, never update it.
   if (!speaking) {
-    // Keep one recent position per account; stationary explorers refresh less often.
+    // Only a boolean travels with movement. Refresh the typing lease at most
+    // once per second while stationary, and clear it on the first idle poll.
+    const typingAt = body.nearbyChat === true && body.typing === true ? now : 0;
     await db
       .prepare(
-        "INSERT INTO player_presence(user,map,x,y,offset_x,offset_y,theme_revision,updated_at) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM team_members m JOIN teams t ON t.id=m.team WHERE m.user=? AND t.disabled=1) AND COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)<>'off' ON CONFLICT(user) DO UPDATE SET map=excluded.map,x=excluded.x,y=excluded.y,offset_x=excluded.offset_x,offset_y=excluded.offset_y,theme_revision=excluded.theme_revision,updated_at=excluded.updated_at WHERE player_presence.map<>excluded.map OR player_presence.x<>excluded.x OR player_presence.y<>excluded.y OR player_presence.offset_x<>excluded.offset_x OR player_presence.offset_y<>excluded.offset_y OR player_presence.theme_revision<>excluded.theme_revision OR player_presence.updated_at<?",
+        `INSERT INTO player_presence(user,map,x,y,offset_x,offset_y,theme_revision,updated_at,typing_at)
+         SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM team_members m JOIN teams t ON t.id=m.team WHERE m.user=? AND t.disabled=1)
+         AND COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)<>'off'
+         ON CONFLICT(user) DO UPDATE SET map=excluded.map,x=excluded.x,y=excluded.y,offset_x=excluded.offset_x,
+           offset_y=excluded.offset_y,theme_revision=excluded.theme_revision,updated_at=excluded.updated_at,typing_at=excluded.typing_at
+         WHERE player_presence.map<>excluded.map OR player_presence.x<>excluded.x OR player_presence.y<>excluded.y
+           OR player_presence.offset_x<>excluded.offset_x OR player_presence.offset_y<>excluded.offset_y
+           OR player_presence.theme_revision<>excluded.theme_revision OR player_presence.updated_at<?
+           OR (excluded.typing_at=0 AND player_presence.typing_at<>0)
+           OR excluded.typing_at>=player_presence.typing_at+1000`,
       )
       .bind(
         u.id,
@@ -143,6 +154,7 @@ export async function handlePresence(
         offsetY,
         themeRevision,
         now,
+        typingAt,
         u.id,
         fallback,
         now - 9000,
@@ -166,7 +178,8 @@ export async function handlePresence(
       .prepare(
         `SELECT p.user,p.x,p.y,p.offset_x,p.offset_y,s.username,s.hero,s.managed,s.role,s.provisioned,m.team,${labels ? "t.name AS team_name," : ""}e.emoji,e.expires_at
  ${chat ? `,c.text AS speech_text,c.created_at AS spoken_at,
-    CASE WHEN c.user IS NOT NULL THEN COALESCE(
+    CASE WHEN s.muted=0 AND COALESCE(t.muted,0)=0 THEN p.typing_at END AS typing_at,
+    CASE WHEN c.user IS NOT NULL OR p.typing_at>? THEN COALESCE(
       (SELECT muted FROM personal_chat_mutes WHERE user=? AND target=p.user),
       (SELECT mute_all FROM personal_chat_settings WHERE user=?),0) END AS personal_mute` : ""}
  FROM player_presence p JOIN students s ON s.id=p.user LEFT JOIN team_members m ON m.user=s.id LEFT JOIN teams t ON t.id=m.team LEFT JOIN player_emotes e ON e.user=p.user AND e.expires_at>?
@@ -179,7 +192,7 @@ export async function handlePresence(
  ORDER BY p.updated_at DESC,s.username LIMIT 101`,
       )
       .bind(
-        ...(chat ? [u.id, u.id] : []),
+        ...(chat ? [now - TYPING_TTL_MS, u.id, u.id] : []),
         now,
         ...(chat ? [now - SPEECH_MS, u.id] : []),
         body.map,
@@ -215,17 +228,24 @@ export async function handlePresence(
   });
 
   // Recheck range and permissions on both motion packets and full heartbeats.
-  const speakers = visible.filter(r => r.speech_text && withinRange(body, r));
+  const speakers = visible.filter(r =>
+    (r.speech_text || r.typing_at > now - TYPING_TTL_MS) && withinRange(body, r));
   if (speakers.length) {
     const features = social?.teamFeatures ?? await teamFeatures(db, config);
     for (const r of speakers) {
       if (r.personal_mute && canMuteOther(config, member?.team, r)) continue;
-      if (teamPolicy(features, internal(r)).messaging)
+      if (!teamPolicy(features, internal(r)).messaging) continue;
+      // A new message supersedes an outstanding typing heartbeat, even if
+      // the sender's idle packet is still in flight.
+      if (r.typing_at > now - TYPING_TTL_MS && r.typing_at > (r.spoken_at ?? 0))
+        r.typingAt = r.typing_at;
+      if (r.speech_text)
         r.speech = { id: r.spoken_at, text: r.speech_text, remainingMs: r.spoken_at + SPEECH_MS - now };
     }
   }
   const position = r => ({
     ...(r.speech ? { speech: r.speech } : {}),
+    ...(r.typingAt ? { typingAt: r.typingAt } : {}),
     username: r.username, x: r.x, y: r.y,
     ...(r.offset_x || r.offset_y ? { offsetX: r.offset_x, offsetY: r.offset_y } : {}),
   });

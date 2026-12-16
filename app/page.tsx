@@ -1413,6 +1413,7 @@ export default function Game() {
         team: team?.id || null,
         emote: presence.selfEmote,
         speech: presence.selfSpeech,
+        typingAt: presence.selfTypingAt,
         ...presence.self,
       }
     : undefined;
@@ -1708,7 +1709,7 @@ export default function Game() {
               </div>
               {inWorld && presence.visibility !== "off" &&
                 (presence.features.messaging || (!canAdmin && presence.visibility === "all" && presence.features.everyone.messaging)) &&
-                <NearbyChat key={map} say={presence.say} />}
+                <NearbyChat key={map} say={presence.say} onTyping={presence.reportTyping} />}
               <span className="region-pill">
                 {config?.theme.badge === "cpu" ? (
                   <Cpu size={16} />

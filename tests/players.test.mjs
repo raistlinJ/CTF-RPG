@@ -116,12 +116,13 @@ test("admin warp accepts every current map, updates only the acting admin's live
     await auth(admin, "teacher", "login");
     const originalSpawn = (await admin("/api/auth")).data.user.spawn;
     const roster = (await admin("/api/admin/warp")).data;
+    await admin("/api/presence", { map: "town", x: 18, y: 20, themeRevision: 0, nearbyChat: true, typing: true });
     for (const map of roster.maps) {
       const response = await admin("/api/admin/warp", { map: map.id, themeRevision: roster.themeRevision });
       assert.equal(response.status, 200, JSON.stringify(response.data));
       assert.deepEqual(response.data.pos, defaultWorld.maps.find(info => info.id === map.id).spawn);
-      const position = sqlite.prepare("SELECT map,x,y FROM player_presence WHERE user=(SELECT id FROM students WHERE username='teacher')").get();
-      assert.deepEqual({ ...position }, { map: map.id, x: response.data.pos.x, y: response.data.pos.y });
+      const position = sqlite.prepare("SELECT map,x,y,typing_at FROM player_presence WHERE user=(SELECT id FROM students WHERE username='teacher')").get();
+      assert.deepEqual({ ...position }, { map: map.id, x: response.data.pos.x, y: response.data.pos.y, typing_at: 0 });
     }
     const before = sqlite.prepare("SELECT * FROM player_presence").all();
     assert.equal((await admin("/api/admin/warp", { map: "not-a-map", themeRevision: 0 })).status, 400);

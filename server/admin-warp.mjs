@@ -54,7 +54,7 @@ export async function handleAdminWarp(req, { db, config, user, platformAdmin, th
     const result = await db.prepare(`
       INSERT INTO player_presence(user,map,x,y,theme_revision,updated_at)
       SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT revision FROM theme_catalog WHERE id='active'),0)=?
-      ON CONFLICT(user) DO UPDATE SET map=excluded.map,x=excluded.x,y=excluded.y,offset_x=0,offset_y=0,theme_revision=excluded.theme_revision,updated_at=excluded.updated_at
+      ON CONFLICT(user) DO UPDATE SET map=excluded.map,x=excluded.x,y=excluded.y,offset_x=0,offset_y=0,typing_at=0,theme_revision=excluded.theme_revision,updated_at=excluded.updated_at
     `).bind(viewer.id, destination.id, destination.spawn.x, destination.spawn.y, themeRevision, Date.now(), themeRevision).run();
     if (!(result.meta?.changes ?? result.changes))
       return reply({ error: "The maps changed. Reload the game before warping." }, 409);

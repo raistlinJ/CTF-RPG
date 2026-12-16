@@ -1,6 +1,7 @@
 "use client";
 
 import { Crown, ShieldCheck, UserRound, UsersRound } from "lucide-react";
+import { TYPING_TTL_MS } from "@/lib/nearby-chat.mjs";
 import { placePlayerLabels } from "@/lib/player-labels.mjs";
 import { isPlayerEmote } from "@/lib/player-emotes.mjs";
 import { PlayerEmoteBubble, type PlayerEmote } from "./player-emotes";
@@ -47,6 +48,21 @@ function SpeechBubble({ player }: { player: NearbyPlayer }) {
     aria-label={`${player.username} says ${speech.text}`}>{speech.text}</span>;
 }
 
+function TypingBubble({ username, heartbeat }: { username: string; heartbeat?: number }) {
+  // Local input handles its own idle timeout. Remote dots must also disappear
+  // if the connection stalls before the next presence update.
+  const [expired, setExpired] = useState<number>();
+  useEffect(() => {
+    if (!heartbeat) return;
+    const timer = setTimeout(() => setExpired(heartbeat), TYPING_TTL_MS);
+    return () => clearTimeout(timer);
+  }, [heartbeat]);
+  if (heartbeat && expired === heartbeat) return null;
+  return <span className="player-typing" role="status" aria-label={`${username} is typing`}>
+    <i /><i /><i />
+  </span>;
+}
+
 export function PlayerLabels({ ref, players, self, events, onPlayer }: {
   ref: Ref<HTMLDivElement>;
   players: NearbyPlayer[];
@@ -62,8 +78,9 @@ export function PlayerLabels({ ref, players, self, events, onPlayer }: {
     const message = messages.get(player.username);
     const reaction = isPlayerEmote(player.emote?.emoji) ? player.emote : undefined;
     const emote = message && (!reaction || message.expiresAt > reaction.expiresAt) ? message : reaction;
-    if (!emote && !player.speech) return null;
+    if (!emote && !player.speech && !player.typingAt) return null;
     return <>
+      {player.typingAt && <TypingBubble username={player.username} heartbeat={player === self ? undefined : player.typingAt} />}
       {player.speech && <SpeechBubble key={player.speech.id} player={player} />}
       {emote && <PlayerEmoteBubble key={emote.expiresAt} username={player.username} emote={emote} />}
     </>;

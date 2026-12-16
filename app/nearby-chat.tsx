@@ -2,14 +2,35 @@
 
 import { MessageCircle, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { CHAT_RADIUS, SPEECH_LIMIT, speechText } from "@/lib/nearby-chat.mjs";
+import { CHAT_RADIUS, SPEECH_LIMIT, TYPING_IDLE_MS, speechText } from "@/lib/nearby-chat.mjs";
 
-export function NearbyChat({ say }: { say: (text: string) => Promise<string | undefined> }) {
+export function NearbyChat({ say, onTyping }: {
+  say: (text: string) => Promise<string | undefined>;
+  onTyping: (active: boolean) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+
+  const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  function typing(active: boolean) {
+    clearTimeout(idle.current);
+    onTyping(active);
+    if (active) idle.current = setTimeout(() => onTyping(false), TYPING_IDLE_MS);
+  }
+  useEffect(() => {
+    const stop = () => {
+      clearTimeout(idle.current);
+      onTyping(false);
+    };
+    window.addEventListener("blur", stop);
+    return () => {
+      window.removeEventListener("blur", stop);
+      stop();
+    };
+  }, [onTyping]);
 
   function open() {
     dialog.current?.showModal();
@@ -34,6 +55,7 @@ export function NearbyChat({ say }: { say: (text: string) => Promise<string | un
     </button>
     <dialog className="nearby-composer" ref={dialog} aria-label="Nearby chat"
       onClose={() => {
+        typing(false);
         setError("");
         setDraft("");
         document.querySelector<HTMLCanvasElement>(".immersive-map canvas")?.focus({ preventScroll: true });
@@ -41,6 +63,7 @@ export function NearbyChat({ say }: { say: (text: string) => Promise<string | un
       <form onSubmit={async event => {
         event.preventDefault();
         if (sending || !speechText(draft)) return;
+        typing(false);
         setSending(true);
         setError("");
         const problem = await say(draft);
@@ -61,7 +84,12 @@ export function NearbyChat({ say }: { say: (text: string) => Promise<string | un
         <div className="nearby-entry">
           <input ref={input} aria-label="Message nearby players" placeholder="Say something nearby…"
             maxLength={SPEECH_LIMIT} autoComplete="off" enterKeyHint="send" dir="auto"
-            readOnly={sending} value={draft} onChange={event => { setDraft(event.target.value); setError(""); }} />
+            readOnly={sending} value={draft} onBlur={() => typing(false)}
+            onChange={event => {
+              setDraft(event.target.value);
+              setError("");
+              typing(!!speechText(event.target.value));
+            }} />
           <span>{draft.length}/{SPEECH_LIMIT}</span>
           <button type="submit" aria-label="Send nearby message" title="Send (Enter)" disabled={sending || !speechText(draft)}>
             <Send size={18} />

@@ -1,0 +1,1 @@
+ALTER TABLE player_presence ADD COLUMN typing_at INTEGER NOT NULL DEFAULT 0;

@@ -34,6 +34,7 @@ export type NearbyPlayer = {
   crowned: boolean;
   emote?: PlayerEmote;
   speech?: PlayerSpeech;
+  typingAt?: number;
 };
 export function usePlayerPresence(
   username: string | undefined,
@@ -73,6 +74,14 @@ export function usePlayerPresence(
   const pendingEmote = useRef<PlayerEmote | null>(null);
   const refreshPresence = useRef<(() => void) | null>(null);
   const sendMovement = useRef<(() => void) | null>(null);
+  const typing = useRef(false);
+  const [selfTypingAt, setSelfTypingAt] = useState<number>();
+  const reportTyping = useCallback((active: boolean) => {
+    if (typing.current === active) return;
+    typing.current = active;
+    setSelfTypingAt(active ? Date.now() : undefined);
+    sendMovement.current?.();
+  }, []);
   useEffect(() => { refreshPresence.current?.(); }, [map, immersive]);
   const precise = useRef<{ tile: typeof pos; offsetX: number; offsetY: number } | null>(null);
   function reportPosition(tile: typeof pos, x: number, y: number) {
@@ -178,7 +187,7 @@ export function usePlayerPresence(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...(sent.immersive && { nearbyChat: true }),
+          ...(sent.immersive && { nearbyChat: true, typing: typing.current }),
           ...(motionOnly ? { motionOnly: true } : sent.immersive && { playerLabels: true }),
           ...(sent.immersive && offset && { offsetX: offset.offsetX, offsetY: offset.offsetY }),
           map: sent.map,
@@ -190,7 +199,7 @@ export function usePlayerPresence(
         signal,
       });
       const d = (await r.json()) as {
-        positions?: (Pick<NearbyPlayer, "username" | "x" | "y" | "offsetX" | "offsetY"> & {
+        positions?: (Pick<NearbyPlayer, "username" | "x" | "y" | "offsetX" | "offsetY" | "typingAt"> & {
           danceMs?: number; danceEmoji?: string; emote?: TimedEmote; speech?: TimedSpeech;
         })[];
         themeRevision?: number;
@@ -218,7 +227,7 @@ export function usePlayerPresence(
           // Never invent metadata for newcomers. Remove departed players immediately
           // and request a full roster when someone joins.
           const positions = new Map(d.positions.map(p => [p.username, p]));
-          let moved = false, checkProgress = false;
+          let moved = false, typingChanged = false, checkProgress = false;
           const updated = roster.flatMap(p => {
             const target = positions.get(p.username);
             if (!target) return [];
@@ -230,12 +239,18 @@ export function usePlayerPresence(
             if (p.teammate && emote?.emoji === DANCE_EMOTE && p.emote?.emoji !== DANCE_EMOTE)
               checkProgress = true;
             if (speech === p.speech && emote === p.emote && p.x === target.x && p.y === target.y &&
-                p.offsetX === target.offsetX && p.offsetY === target.offsetY) return [p];
+                p.offsetX === target.offsetX && p.offsetY === target.offsetY) {
+              if (p.typingAt === target.typingAt) return [p];
+              typingChanged = true;
+              return [{ ...p, typingAt: target.typingAt }];
+            }
             moved = true;
-            return [{ ...p, ...location, offsetX: target.offsetX, offsetY: target.offsetY, emote, speech }];
+            return [{ ...p, ...location, offsetX: target.offsetX, offsetY: target.offsetY,
+              typingAt: target.typingAt, emote, speech }];
           });
-          if (moved || updated.length !== roster.length) {
-            activeUntil = performance.now() + 1400;
+          // A typing heartbeat alone should not accelerate movement polling.
+          if (moved || typingChanged || updated.length !== roster.length) {
+            if (moved || updated.length !== roster.length) activeUntil = performance.now() + 1400;
             roster = updated;
             setSnapshot({ map: sent.map, players: roster });
           }
@@ -332,6 +347,8 @@ export function usePlayerPresence(
   }, [username, enabled, themeRevision]);
   return {
     reportPosition,
+    reportTyping,
+    selfTypingAt,
     say,
     selfSpeech: immersive && spoken?.username === username && spoken?.map === map ? spoken.speech : undefined,
     emojiCombos: enabled && teamEmojiState.username === username ? teamEmojiState.combos : [],
