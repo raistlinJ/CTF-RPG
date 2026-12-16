@@ -28,6 +28,16 @@ For development use `npm --prefix studio run dev` and open the local URL it prin
 
 In both the walkthrough and the third-person game, objects between you and the camera fade so you can see your character. The camera eases closer to clear tall obstacles and returns to your chosen zoom as the view clears. Faded objects still follow the same collision and interaction rules.
 
+### Set the world boundary
+
+Select a map and open **Inspector → World boundary**. If an object is selected, click **Environment** first. Choose a setting for each room.
+
+- **Interior** adds upper walls, vents, ceiling panels and overhead lights. The roof stays open in the editor. In third person the upper panels extend as the camera rises to keep the player visible.
+- **Daylight**, **Sunset** and **Night** add a fenced park, grassy ground, trees, hills and a sky. The time of day changes the lighting. Switch to **Walk through** for the full landscape. Try the Bio Lab and Signal Tower in the built-in sample.
+- **Upload panorama** replaces the outdoor sky and distant landscape with your image. For a seamless view use a 2:1 equirectangular panorama in JPEG, PNG or WebP format, up to 8 MB and 8192 × 4096 pixels. The chosen outdoor preset still controls the lighting. **Interior** keeps the image for later. **Remove panorama** clears it from that room.
+
+Previously saved scenes without a boundary use daylight for outdoor names such as “City Park” or “Rose Garden” and an interior elsewhere. The setting only changes visuals. It leaves the original walkable tiles, doors, props and challenge locations intact. Local generation keeps the boundary. The AI designer can change the preset but never receives the panorama or its path. Export a 3D game ZIP to keep your selections and images. Classic export omits 3D-only backgrounds.
+
 ### Camera and movement
 
 In Walk through and the third-person game, the compass letter shows the direction **W** or **↑** will move. The mint pointer marks north. Drag to look freely. After you release, the camera pauses for a quarter second and eases to the nearest cardinal direction over half a second. Drag again to interrupt it. Zoom and tilt stay where you set them.
@@ -84,7 +94,7 @@ Studio saves one configuration for the local server. A key entered here is store
 
 For environment-based defaults set `STUDIO_AI_PROVIDER` (`openai` or `claude`), `STUDIO_AI_URL`, `STUDIO_AI_MODEL` and optionally `STUDIO_AI_KEY`. Restart Studio after changing environment variables. Saved settings take precedence. An environment key retained through the dialog stays in the environment and only applies to that same URL and provider.
 
-Under **AI designer**, try “Give this room warm lighting and replace the barrels with plants.” Studio sends your instruction, a walkability grid, marker categories and coordinates, allowed prop positions and current scenery. Marker positions include hidden artifacts. Use a trusted endpoint and keep secrets out of instructions. No game ZIP, flags, challenge text, dialogue, artwork or player records are included. The API key stays on the Studio server.
+Under **AI designer**, try “Give this room warm lighting and replace the barrels with plants.” Studio sends your instruction, a walkability grid, marker categories and coordinates, allowed prop positions, boundary preset and current scenery. Marker positions include hidden artifacts. Use a trusted endpoint and keep secrets out of instructions. No game ZIP, flags, challenge text, dialogue, artwork or player records are included. The API key stays on the Studio server.
 
 The selected model must return a JSON scene as text. Studio allows one retry for malformed scenes and a 45-second timeout per request. Whole-world generation processes one room at a time. You can cancel or discard a preview. Requests already sent may incur charges.
 

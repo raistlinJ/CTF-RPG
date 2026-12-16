@@ -1,0 +1,58 @@
+.boundary-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.boundary-options button {
+  justify-content: flex-start;
+  background: #1e222b;
+  font-size: 12px;
+  padding: 5px;
+  gap: 7px;
+}
+.boundary-options button[aria-pressed="true"] {
+  color: #bdffec;
+  border-color: var(--mint);
+  background: #1b3333;
+}
+.boundary-options span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 27px;
+  border-radius: 4px;
+  color: #fff;
+}
+.boundary-options svg {
+  filter: drop-shadow(0 1px 2px #13243b88);
+}
+.bound-indoor {
+  background: linear-gradient(145deg, #849db4, #35425a);
+}
+.bound-day {
+  background: linear-gradient(#3378be, #67bbf0 65%, #78a353 66%);
+}
+.bound-sunset {
+  background: linear-gradient(#795bba, #ed8588 50%, #ffc27e 74%, #684672 75%);
+}
+.bound-night {
+  background: linear-gradient(#191e47, #414f84 70%, #263351 71%);
+}
+.world-boundary p {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.panorama-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.panorama-row .sky-thumbnail {
+  width: 60px;
+  height: 30px;
+  border-radius: 5px;
+  background: center / cover no-repeat;
+}
+.panorama-row button {
+  margin-left: auto;
+}

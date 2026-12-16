@@ -77,6 +77,31 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
     return download.path();
   };
   await page.goto(url);
+  await click("Sunset");
+  await click("Upload panorama");
+  const panorama = page.getByLabel("Panorama image");
+  await panorama.setInputFiles({
+    name: "invalid.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("broken"),
+  });
+  await click("Use panorama");
+  await page.getByRole("alert").waitFor();
+  await panorama.setInputFiles({
+    name: "sky.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  await click("Use panorama");
+  await button("Remove panorama").waitFor();
+  await click("Remove panorama");
+  await page.locator("button[title=Undo]").click();
+  await button("Remove panorama").waitFor();
+  await page.locator("button[title=Redo]").click();
+  await button("Upload panorama").waitFor();
   const snap = page.getByRole("switch", { name: "Snap camera to grid" });
   assert.equal(await snap.count(), 0);
   await click("Walk through");
@@ -183,6 +208,7 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
   assert.equal(designs["character:guide"].equipment, "tablet");
   assert.equal(designs["challenge:station-2"].model, "workstation");
   assert.equal(enhanced.game.theme.studio.scenes[0].palette, "moss");
+  assert.equal(enhanced.game.theme.studio.scenes[0].boundary, "sunset");
 
   const pair = ["theme", "content"].map((k) =>
     fileURLToPath(new URL("../../theme-packs/student-branches-" + k + ".zip", import.meta.url)),

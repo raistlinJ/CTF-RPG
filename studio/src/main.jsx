@@ -53,6 +53,7 @@ import "./studio.css";
 import "./asset-designer.css";
 import { designTargets } from "./designs.mjs";
 import { targetKey } from "../../lib/asset-design.mjs";
+import { WorldBoundary, SkyUpload } from "./boundary.jsx";
 import { AssetLibrary } from "./library.jsx";
 import AssetDesigner from "./asset-designer.jsx";
 
@@ -220,8 +221,17 @@ function Studio() {
     }));
     setDirty(true);
   }
-  function patch(values) {
-    change(scenes.map((s) => (s.map === map.id ? { ...s, ...values } : s)));
+  function patch(values, files = media) {
+    const next = scenes.map((s) => (s.map === map.id ? { ...s, ...values } : s));
+    if (
+      scene.panorama &&
+      !game.files[scene.panorama] &&
+      !next.some((s) => s.panorama === scene.panorama)
+    ) {
+      files = { ...files };
+      delete files[scene.panorama];
+    }
+    change(next, designs, library, files);
   }
   function undo(redo = false) {
     if ((redo && !history.future.length) || (!redo && !history.past.length)) return;
@@ -362,8 +372,8 @@ function Studio() {
           });
           const result = await response.json();
           if (!response.ok) throw Error(result.error || "Could not create the scene.");
-          next[idx] = { map: m.id, ...validPlan(result, m.slots) };
-        } else next[idx] = generateScene(engine, m.id, palette, seed);
+          next[idx] = { ...scenes[idx], ...validPlan(result, m.slots) };
+        } else next[idx] = { ...scenes[idx], ...generateScene(engine, m.id, palette, seed) };
         if (i % 4 === 0) await new Promise((r) => setTimeout(r, 1));
       }
       if (controller.signal.aborted) throw Error("Cancelled");
@@ -712,6 +722,13 @@ function Studio() {
                         </span>
                       </div>
                     </section>
+                    <WorldBoundary
+                      scene={scene}
+                      room={map}
+                      media={media}
+                      patch={patch}
+                      upload={() => setModal({ type: "sky" })}
+                    />
                     <section>
                       <h3>Visual style</h3>
                       <div className="swatches">
@@ -894,7 +911,9 @@ function Studio() {
                       <Palette />
                       Design characters &amp; objects
                     </button>
-                    <p>Adjust the light, style and props. All gameplay locations stay fixed.</p>
+                    <p>
+                      Adjust the sky, ceiling, lighting and props. All gameplay locations stay fixed.
+                    </p>
                     <textarea
                       rows="6"
                       value={instruction}
@@ -954,6 +973,18 @@ function Studio() {
         <div className="notice" role="status">
           {notice}
         </div>
+      )}
+      {modal?.type === "sky" && (
+        <Modal title="Upload panorama" onClose={close}>
+          <SkyUpload
+            close={close}
+            save={({ path, data }) => {
+              patch({ panorama: path }, { ...media, [path]: data });
+              close();
+              setNotice("Panorama added. Choose Walk through to see it.");
+            }}
+          />
+        </Modal>
       )}
       {modal?.type === "library" && (
         <Modal title="Asset library" onClose={close}>

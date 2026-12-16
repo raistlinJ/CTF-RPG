@@ -29,7 +29,7 @@
   margin-right: 4px;
   font-size: 13px;
 }
-.camera-heading svg {
+.camera-compass .camera-heading svg {
   position: absolute;
   width: 100%;
   height: 100%;

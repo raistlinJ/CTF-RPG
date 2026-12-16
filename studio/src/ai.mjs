@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { sceneSchema, safeProps } from "../../lib/studio-scene.mjs";
+import { boundaryFor, sceneSchema, safeProps } from "../../lib/studio-scene.mjs";
 const point = z
   .object({ x: z.number().int().min(0).max(39), y: z.number().int().min(0).max(27) })
   .strict();
@@ -23,7 +23,12 @@ export function brief(room, scene, instruction) {
     floor: grid.map((row) => row.join("")),
     slots: room.slots,
     markers: room.anchors.map((a) => ({ kind: a.kind, x: a.location.x, y: a.location.y })),
-    current: { palette: scene.palette, brightness: scene.brightness, props: scene.props },
+    current: {
+      boundary: boundaryFor(scene, room),
+      palette: scene.palette,
+      brightness: scene.brightness,
+      props: scene.props,
+    },
   });
 }
 export function validPlan(raw, slots) {

@@ -100,6 +100,7 @@ export function demo() {
   const scenes = plans.map(([map, , palette, , , list]) => ({
     map,
     palette,
+    boundary: map === "garden" ? "day" : map === "uplink" ? "sunset" : "indoor",
     brightness: 100,
     props: list.map((s) => {
       const [asset, x, y, turn = 0] = s.split(" ");

@@ -4,7 +4,7 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { z } from "zod";
 import { parseBrief, validPlan } from "./src/ai.mjs";
-import { assets, palettes } from "../lib/studio-scene.mjs";
+import { assets, boundaries, palettes } from "../lib/studio-scene.mjs";
 
 export class ProviderError extends Error {}
 
@@ -190,7 +190,7 @@ export async function planWithAI(data, config, send = sendRequest, signal) {
   const messages = [
     {
       role: "system",
-      content: `Edit scenery in a tiled 3D adventure. Return only a JSON object with this structure: {"palette":"polar","brightness":100,"props":[{"asset":"rack","x":3,"y":2,"turn":0}]}. Return the complete scene, preserving unrequested details. Palette must be one of ${Object.keys(palettes).join(", ")}. Brightness must be an integer 35–150. The floor grid uses rows y, columns x, zero-based. Dots are walkable, # is blocked or outside. Props may only use ${assets.join(", ")}. At most 100. For coordinates copy x,y from slots exactly, once per slot. Never place on a marker. turn is an integer from 0 to 3 facing south, east, north or west. All other tiles and interactions are fixed. Do not include code or explanations.`,
+      content: `Edit scenery in a tiled 3D adventure. Return only a JSON object with this structure: {"boundary":"indoor","palette":"polar","brightness":100,"props":[{"asset":"rack","x":3,"y":2,"turn":0}]}. Return the complete scene, preserving unrequested details. Boundary must be one of ${Object.keys(boundaries).join(", ")}. Use indoor for an enclosed building and day, sunset or night for outdoor parks. Palette must be one of ${Object.keys(palettes).join(", ")}. Brightness must be an integer 35–150. The floor grid uses rows y, columns x, zero-based. Dots are walkable, # is blocked or outside. Props may only use ${assets.join(", ")}. At most 100. For coordinates copy x,y from slots exactly, once per slot. Never place on a marker. turn is an integer from 0 to 3 facing south, east, north or west. All other tiles and interactions are fixed. Do not include code or explanations.`,
     },
     { role: "user", content: JSON.stringify(input) },
   ];

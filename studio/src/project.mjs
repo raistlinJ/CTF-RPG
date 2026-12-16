@@ -163,8 +163,9 @@ export function writeProject(
   const files = {};
   for (const path of paths) {
     if (!media[path]) throw Error("Missing asset " + path);
-    // Imported models are named by their SHA-256 before they enter the project.
-    const hash = game.files[path] ?? /^\/api\/assets\/([a-f0-9]{64})\.glb$/.exec(path)?.[1];
+    // Imported models and panoramas are named by their SHA-256 before they enter the project.
+    const hash =
+      game.files[path] ?? /^\/api\/assets\/([a-f0-9]{64})\.(?:glb|png|jpg|jpeg|webp)$/.exec(path)?.[1];
     if (!hash) throw Error("Missing checksum for " + path);
     files[path] = hash;
   }

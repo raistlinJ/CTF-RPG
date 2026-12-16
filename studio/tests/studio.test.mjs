@@ -7,7 +7,8 @@ import { demo } from "../src/demo.mjs";
 import { readProject, writeProject, compile, audit, digest } from "../src/project.mjs";
 import { planWithAI } from "../providers.mjs";
 import { brief, validPlan } from "../src/ai.mjs";
-import { generateScene, key, studioSchema, tiles } from "../../lib/studio-scene.mjs";
+import { boundaryFor, generateScene, key, studioSchema, tiles } from "../../lib/studio-scene.mjs";
+import { themeAssetPaths, mapThemeAssets } from "../../lib/theme-schema.mjs";
 import { serve } from "../server.mjs";
 
 test("Offline generation uses only obstacle edges and excludes entity footprints", () => {
@@ -164,4 +165,65 @@ test("Studio exposes no provider credentials and rejects cross-origin model requ
     body: "{}",
   });
   assert.equal(response.status, 403);
+});
+
+test("Every edge is enclosed, including solid corners, without moving the playable tiles", () => {
+  const { engine, maps } = compile(demo().game);
+  for (const room of maps) {
+    const {
+      bounds: { top, bottom, left, right },
+      borders,
+    } = room;
+    assert.equal(borders.length, 2 * (bottom - top + 1 + right - left + 1));
+    assert.equal(new Set(borders.map((p) => [p.x, p.y, p.side].join("/"))).size, borders.length);
+    for (const tile of room.floor) assert.equal(engine.terrainBlocked(room.id, tile.x, tile.y), false);
+  }
+  assert.equal(boundaryFor({}, { name: "Orchard Park" }), "day");
+  assert.equal(boundaryFor({}, { name: "Workshop" }), "indoor");
+  assert.equal(boundaryFor({ boundary: "night" }, { name: "Workshop" }), "night");
+  const { borders } = tiles(
+    {
+      mapInfo: () => ({ bounds: { left: 0, top: 0, right: 3, bottom: 3 } }),
+      world: {},
+      terrainBlocked: () => true,
+    },
+    "sealed",
+  );
+  assert.equal(borders.length, 16);
+});
+
+test("Panoramas survive 3D export and remapping, stay local during AI requests and drop out of classic ZIPs", async () => {
+  const project = demo();
+  const { theme } = project.game;
+  const { scenes } = theme.studio;
+  const data = new Uint8Array(
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  );
+  const path = "/api/assets/" + (await digest(data)) + ".png";
+  project.media[path] = data;
+  Object.assign(scenes[0], { panorama: path, boundary: "night" });
+  Object.assign(scenes[1], { panorama: path, boundary: "sunset" });
+  const restored = await readProject([writeProject(project, scenes)]);
+  assert.deepEqual(restored.media[path], data);
+  assert.equal(themeAssetPaths(theme).filter((p) => p === path).length, 1);
+  assert.deepEqual(restored.game.theme.studio.scenes, scenes);
+  assert.equal(
+    mapThemeAssets(theme, (p) => (p === path ? "remapped" : p)).studio.scenes[0].panorama,
+    "remapped",
+  );
+  const dataForAI = brief(compile(project.game).maps[0], scenes[0], "Make it daylight");
+  assert.equal(dataForAI.current.boundary, "night");
+  assert.ok(!JSON.stringify(dataForAI).includes(path));
+  assert.throws(() => validPlan({ ...dataForAI.current, panorama: path }, dataForAI.slots));
+  assert.throws(() => validPlan({ ...dataForAI.current, boundary: "unknown" }, dataForAI.slots));
+  const classic = await readProject([writeProject(restored, scenes, true)]);
+  assert.equal(classic.media[path], undefined);
+  const invalid = structuredClone(theme.studio);
+  invalid.scenes[0].panorama = "https://example.org/sky.jpg";
+  assert.throws(() => studioSchema.parse(invalid));
+  delete project.media[path];
+  assert.throws(() => writeProject(project, scenes), /Missing/);
 });

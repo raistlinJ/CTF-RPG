@@ -8,6 +8,8 @@ import type { EntitySummary } from "@/lib/non-player-entities";
 export type ScenePlan = {
   map: string;
   palette: string;
+  boundary?: "indoor" | "day" | "sunset" | "night";
+  panorama?: string;
   brightness: number;
   props: { asset: string; x: number; y: number; turn: number }[];
 };
