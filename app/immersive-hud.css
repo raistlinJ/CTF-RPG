@@ -204,7 +204,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
   white-space: nowrap;
   z-index: 1;
 }
-.in-world .immersive-keys { display: none; }
+.in-world .movement-joystick { display: none; }
 .hud-journal { width: min(460px,94vw); max-height: 85dvh; overflow: auto; }
 .hud-journal > p { font-size: 14px; color: #c0d9e5; line-height: 1.5; }
 .in-world :is(.hud-notice, .play-column > .error, .audio-error) {
@@ -259,9 +259,52 @@ body:has(.game-page.in-world) { overflow: hidden; }
 }
 @media (pointer: coarse) {
   .reaction-popover kbd { display: none; }
-  .in-world .immersive-keys { display: grid; bottom: calc(var(--bottom) + 75px); left: var(--edge); z-index: 2; }
+  .game-page.in-world { --stick-size: clamp(104px, 29vw, 128px); }
+  .in-world .movement-joystick {
+    --stick-color: var(--mint);
+    position: absolute;
+    z-index: 2;
+    bottom: calc(var(--bottom) + 75px);
+    left: max(var(--edge), env(safe-area-inset-left));
+    display: grid;
+    place-items: center;
+    width: var(--stick-size);
+    height: var(--stick-size);
+    border-radius: 50%;
+    background: radial-gradient(circle, #16384b99 15%, #071624cf 73%);
+    box-shadow: inset 0 0 0 1px #d6f6ff40, 0 4px 16px #00101f3d;
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .movement-joystick > * { pointer-events: none; grid-area: 1 / 1; }
+  .movement-joystick svg { width: 100%; height: 100%; }
+  .movement-joystick[data-running=true] { --stick-color: #ffda87; }
+  .joystick-power {
+    fill: none;
+    stroke: var(--stick-color);
+    stroke-width: 3;
+    stroke-dasharray: var(--power, 0) 1;
+  }
+  .joystick-thumb {
+    display: grid;
+    place-items: center;
+    width: 36%;
+    height: 36%;
+    border-radius: 50%;
+    background: var(--stick-color);
+    box-shadow: 0 3px 9px #02101ebe, inset 0 2px 2px #ffffff70, inset 0 -4px 2px #102b3538;
+    transform: translate3d(var(--stick-x, 0), var(--stick-y, 0), 0);
+  }
+  .joystick-thumb::after {
+    content: "";
+    width: 38%;
+    height: 38%;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px #0e374863;
+  }
   .in-world .hud-profile > .hud-leader { left: auto; right: 0; }
-  .in-world .immersive-keys button { background: var(--glass); min-height: 40px; padding: 0; font-size: 19px; }
   .in-world .map-actions kbd, .in-world .immersive-label { display: none; }
 }
 @media (max-width: 800px), (max-height: 500px) {
@@ -289,7 +332,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
   .in-world .world-footer { left: var(--edge); }
   .in-world .map-actions { margin: 0; width: 100%; }
   .in-world .map-actions button { flex: 1; justify-content: center; }
-  .in-world .immersive-keys { bottom: calc(var(--bottom) + 120px); }
+  .in-world .movement-joystick { bottom: calc(var(--bottom) + 120px); }
   .in-world .hud-notice { bottom: calc(var(--bottom) + 117px); }
 }
 
@@ -309,7 +352,9 @@ body:has(.game-page.in-world) { overflow: hidden; }
   }
 }
 
-.in-world .immersive-keys button { touch-action: none; user-select: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .movement-joystick:not([data-active]) .joystick-thumb { transition: transform 110ms ease-out; }
+}
 .in-world .immersive-map canvas.over-player,
 .in-world .immersive-map .player-label {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2L5 21 10 15 18 13Z' fill='white' stroke='%230b222e' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M15 12h11a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4h-6l-6 4v-4a4 4 0 0 1-4-4v-6a4 4 0 0 1 5-4Z' fill='%238ef2d1' stroke='%230b222e' stroke-width='2'/%3E%3Cpath d='M15 19h.1m5 0h.1m5 0h.1' stroke='%230b222e' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") 2 2, pointer;
@@ -512,7 +557,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
   .in-world .nearby-feed { --lift: 114px; }
 }
 @media (pointer: coarse) {
-  .in-world .nearby-feed { --controls: 102px; }
+  .in-world .nearby-feed { --controls: calc(var(--stick-size) + 20px); }
   .in-world:has(.hud-leader) .nearby-feed { --crown: 0px; }
   .nearby-feed-bar button { height: 42px; }
 }
@@ -568,7 +613,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
 .nearby-entry button { background: var(--mint); color: #09252c; }
 .nearby-entry button:disabled { opacity: .55; }
 .nearby-composer p { color: #ffb8a7; margin: 10px 0 0; }
-.in-world:has(.nearby-composer[open]) :is(.world-footer,.hud-profile,.immersive-label,.immersive-keys) { visibility: hidden; }
+.in-world:has(.nearby-composer[open]) :is(.world-footer,.hud-profile,.immersive-label,.movement-joystick) { visibility: hidden; }
 @media (pointer: coarse), (max-width: 600px) {
   .nearby-launch kbd { display: none; }
 }
@@ -820,8 +865,8 @@ body:has(.game-page.in-world) { overflow: hidden; }
     --edge: 10px;
     --left-edge: max(var(--edge), env(safe-area-inset-left));
     --right-edge: max(var(--edge), env(safe-area-inset-right));
-    --pad-key: clamp(39px, 7vw, 46px);
-    --pad-space: calc(3 * var(--pad-key) + 18px);
+    --stick-size: clamp(100px, min(17vw, 36dvh), 132px);
+    --pad-space: max(135px, var(--stick-size) + 16px);
     --room-width: clamp(124px, 15vw, 166px);
   }
   /* Keep the full action and score labels available to assistive technology. */
@@ -884,13 +929,10 @@ body:has(.game-page.in-world) { overflow: hidden; }
   .in-world .player-label { min-height: 34px; padding: 5px 8px; gap: 5px; }
   .in-world .player-label b { font-size: 12px; max-width: 22vw; }
 
-  .in-world .immersive-keys {
+  .in-world .movement-joystick {
     bottom: var(--bottom);
     left: var(--left-edge);
-    grid-template-columns: repeat(3, var(--pad-key));
-    gap: 4px;
   }
-  .in-world .immersive-keys button { height: var(--pad-key); border-radius: 12px; }
   .in-world .world-footer { left: auto; right: var(--right-edge); }
   .in-world .map-actions { gap: 7px; width: auto; }
   .in-world .map-actions button {

@@ -8,6 +8,8 @@ A playable overhead winter RPG for students. Choose a superhero-inspired Web Ran
 
 [CTF-RPG Studio](studio/README.md) converts a game export into an editable 3D world. Run `docker compose -f compose.studio.yaml up --build` and open [Studio on localhost](http://127.0.0.1:4176). You can try the sample, generate scenery offline or connect an optional model endpoint. Import the enhanced ZIP into this version of CTF-RPG to enable the third-person view alongside classic 2D.
 
+On a touchscreen, use the lower-left joystick to move in 3D. Push farther to speed up, reach the rim to run, and release to stop. Drag the world with a second finger to turn the camera while moving. Keyboard players can use WASD or the arrow keys and hold **Shift** to run.
+
 In multiplayer 3D, click or tap another character or their floating username, type a private message, and press **Enter**. The **DM** tab in the bottom-left chat shows unread counts and a conversation picker. Use **T** to reply in the selected channel or the player icon to open the player card. After your first exchange you can keep chatting across rooms, subject to player visibility, messaging settings and mutes.
 
 Only the participants can retrieve a private conversation through the game. The server stores messages in its database and displays the latest 50 per thread. Game exports and in-game backup files omit private messages. Restoring a game backup replaces the accounts and clears these threads.

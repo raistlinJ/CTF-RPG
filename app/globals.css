@@ -3388,13 +3388,10 @@ input::placeholder {
 .explorer-sprite.is-administrator canvas { image-rendering: auto; }
 
 .view-mode {display:flex;gap:6px;margin:0 0 12px}
-.view-mode button,.immersive-keys button {background:#132934;color:#cde7ed;border:1px solid #416273;border-radius:8px;font-size:13px;padding:7px 12px;cursor:pointer}
+.view-mode button {background:#132934;color:#cde7ed;border:1px solid #416273;border-radius:8px;font-size:13px;padding:7px 12px;cursor:pointer}
 .view-mode button[aria-pressed=true] {color:#082328;background:#76e6c0;border-color:#76e6c0}
 .world.immersive-map {background:#142237}
 .immersive-map canvas {display:block;width:100%;height:clamp(355px,55vh,680px);touch-action:none;cursor:grab}
 .immersive-map canvas:active {cursor:grabbing}
-.immersive-keys {position:absolute;bottom:12px;left:12px;display:grid;grid-template-columns:repeat(3,38px);gap:3px}
-.immersive-keys button:first-child {grid-column:2}
-.immersive-keys button:nth-child(2) {grid-column:1}
 .immersive-label {position:absolute;left:10px;max-width:calc(100% - 164px);top:10px;font-size:12px;background:#112333d9;color:white;padding:7px 11px;border-radius:7px;pointer-events:none}
 .immersive-teammate {width:10px;height:10px;border-radius:50%;background:#57eeae}

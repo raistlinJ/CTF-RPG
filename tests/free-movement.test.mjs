@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { advanceWalk, walkInput, WALK_SPEED, RUN_SPEED } from "../lib/free-movement.mjs";
+import { advanceWalk, walkInput, joystickVector, walkGait, WALK_SPEED, RUN_SPEED } from "../lib/free-movement.mjs";
 import { createWorld } from "../lib/world-data.mjs";
 
 const free = () => false;
@@ -82,4 +82,53 @@ test("short taps register once and releasing Shift while walking restores normal
   assert.equal(input.read(0).run, true);
   input.release("shift");
   assert.deepEqual(input.read(0), { dx: 0, dy: -1, run: false, turn: 0 });
+});
+
+test("joystick has a neutral center and scales smoothly to full speed in every direction", () => {
+  for (const [x, y] of [[0, 0], [0.05, -0.08], [0.12, 0]])
+    assert.deepEqual(joystickVector(x, y), { dx: 0, dy: 0, speed: 0 });
+  for (const [x, y] of [[1, 0], [0, -1], [-0.6, 0.8]]) {
+    for (const reach of [0.13, 0.34, 0.56, 0.78, 1, 4]) {
+      const vector = joystickVector(x * reach, y * reach);
+      const speed = RUN_SPEED * (Math.min(1, reach) - 0.12) / 0.88;
+      close(vector.speed, speed);
+      close(Math.hypot(vector.dx, vector.dy), Math.min(1, reach));
+      for (const rate of [15, 60, 120]) {
+        const { point } = walk({ ...vector, turn: 0 }, rate, 1 / rate);
+        close(point.x, x * speed);
+        close(point.y, y * speed);
+      }
+    }
+  }
+});
+
+test("a held joystick follows camera turns and releases independently of the keyboard", () => {
+  const input = walkInput();
+  let resets = 0;
+  const reset = () => resets++;
+  input.press("d");
+  input.press("shift");
+  input.steer(0, -0.56, reset);
+  close(walk(input.read(0), 1, 0.1).point.y, -RUN_SPEED / 20);
+  close(walk(input.read(1), 1, 0.1).point.x, -RUN_SPEED / 20);
+  input.steer(0, 0, reset);
+  assert.deepEqual(walk(input.read(0), 1, 0.1).point, origin.pos);
+  input.releaseStick();
+  assert.equal(resets, 1);
+  close(walk(input.read(0), 1, 0.1).point.x, RUN_SPEED / 10);
+  input.steer(3, 0, reset);
+  assert.ok(walk(input.read(0), 4, 0.1, x => x === 1).point.x < 0.27);
+  input.clear();
+  input.releaseStick();
+  assert.equal(resets, 2);
+  assert.deepEqual(walk(input.read(0), 1, 0.1).point, origin.pos);
+});
+
+test("the pace of the avatar's steps follows the distance traveled", () => {
+  assert.deepEqual(walkGait(0), { cadence: 0, amplitude: 0 });
+  assert.deepEqual(walkGait(WALK_SPEED), { cadence: 15, amplitude: 1 });
+  assert.deepEqual(walkGait(RUN_SPEED), { cadence: 24, amplitude: 1.3 });
+  assert.ok(walkGait(WALK_SPEED / 3).cadence < 15);
+  assert.ok(walkGait(4).amplitude > 1 && walkGait(4).amplitude < 1.3);
+  assert.deepEqual(walkGait(20), walkGait(RUN_SPEED));
 });

@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { CameraCompass, type CompassHandle } from "@/lib/camera-compass";
 import { createWorld, activeWorld } from "@/lib/world-data.mjs";
+import { MovementJoystick } from "./movement-joystick";
 import { PlayerLabels, positionPlayerLabels } from "./player-labels";
 import type { ChatDelivery, NearbyPlayer } from "./use-player-presence";
 import { TeamEmojiNotices, type TeamEmojiEvent } from "./team-emoji-effects";
@@ -136,30 +137,7 @@ export default function ImmersiveMap(props: Props) {
           canvas.current?.focus({ preventScroll: true });
         }}
       />
-      <div className="immersive-keys">
-        {[
-          ["w", "↑"], ["a", "←"], ["s", "↓"], ["d", "→"],
-        ].map(([key, label]) => (
-          <button
-            key={label}
-            type="button"
-            aria-label={`Move ${label}`}
-            onPointerDown={event => {
-              event.preventDefault();
-              event.currentTarget.setPointerCapture(event.pointerId);
-              props.movement.input.press(key);
-            }}
-            onLostPointerCapture={() => props.movement.input.release(key)}
-            onKeyDown={event => {
-              if (event.key === " " || event.key === "Enter") props.movement.input.press(key);
-            }}
-            onKeyUp={() => props.movement.input.release(key)}
-            onBlur={() => props.movement.input.release(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <MovementJoystick input={props.movement.input} />
       <span className="immersive-label">
         WASD to move · Shift to run · Drag to look · Scroll to zoom · B to dance
       </span>

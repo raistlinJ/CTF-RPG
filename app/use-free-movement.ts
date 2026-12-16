@@ -74,7 +74,7 @@ export function useFreeMovement<P extends Tile>(
     const moving = x !== previous.x || y !== previous.y;
     if (moving || motion.moving) onPosition(motion.place.pos, x, y);
     motion.moving = moving;
-    return { x, z: y, moving, running: moving && direction.run };
+    return { x, z: y, moving };
   }
   return { frame, input };
 }
