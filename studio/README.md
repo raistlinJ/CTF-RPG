@@ -28,6 +28,12 @@ For development use `npm --prefix studio run dev` and open the local URL it prin
 
 In both the walkthrough and the third-person game, objects between you and the camera fade so you can see your character. The camera eases closer to clear tall obstacles and returns to your chosen zoom as the view clears. Faded objects still follow the same collision and interaction rules.
 
+### Camera and movement
+
+In Walk through and the third-person game, the compass letter shows the direction **W** or **↑** will move. The mint pointer marks north. Drag to look freely. After you release, the camera pauses for a quarter second and eases to the nearest cardinal direction over half a second. Drag again to interrupt it. Zoom and tilt stay where you set them.
+
+Switch **Snap** off beside the compass to keep an angled view. Each site remembers this preference in your browser. Movement still follows the nearest grid direction. The editor’s 3D view always rotates freely.
+
 ## Test inventory and progression in Walk through
 
 - Press **Enter** near a challenge and choose **Simulate solve**. This grants its full rewards once and satisfies prerequisites. Choosing **Continue exploring** skips the solve. Dialogue endings can also unlock later interactions.

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { CameraCompass, type CompassHandle } from "@/lib/camera-compass";
 import { createWorld, activeWorld } from "@/lib/world-data.mjs";
 import type { NearbyPlayer } from "./use-player-presence";
 import type { EntitySummary } from "@/lib/non-player-entities";
@@ -37,6 +38,7 @@ type Props = {
 export default function ImmersiveMap(props: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
+  const compass = useRef<CompassHandle>(null);
   type Runtime = ReturnType<typeof import("@/lib/scene-renderer.mjs").renderRoom>;
   const runtime = useRef<Runtime | null>(null);
   const lastView = useRef<ReturnType<Runtime["view"]> | null>(null);
@@ -76,7 +78,11 @@ export default function ImmersiveMap(props: Props) {
           scene,
           walk: true,
           initialView: lastView.current,
-          onTurn: (turn: number) => latest.current.onTurn(turn),
+          snapEnabled: compass.current?.enabled,
+          onTurn: (turn: number, yaw: number) => {
+            latest.current.onTurn(turn);
+            compass.current?.update(turn, yaw);
+          },
           onPlayer: (name: string) => {
             const player = latest.current.players.find((p) => p.username === name);
             if (player) latest.current.onPlayer(player);
@@ -105,6 +111,13 @@ export default function ImmersiveMap(props: Props) {
         ref={canvas}
         tabIndex={0}
         aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD and press Enter to search."
+      />
+      <CameraCompass
+        ref={compass}
+        onToggle={(enabled) => {
+          runtime.current?.setSnap(enabled);
+          canvas.current?.focus({ preventScroll: true });
+        }}
       />
       <div className="immersive-keys">
         {[

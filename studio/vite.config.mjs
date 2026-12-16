@@ -9,7 +9,7 @@ export default defineConfig({
         "decode-named-character-reference",
       ),
     },
-    dedupe: ["yaml", "zod", "three", "unified", "remark-parse", "remark-gfm"],
+    dedupe: ["react", "react-dom", "yaml", "zod", "three", "unified", "remark-parse", "remark-gfm"],
   },
   server: { fs: { allow: [".", "../lib"] } },
   css: { postcss: { plugins: [] } },

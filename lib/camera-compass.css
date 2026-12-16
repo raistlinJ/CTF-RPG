@@ -1,0 +1,85 @@
+.camera-compass {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  padding: 3px 4px 3px 6px;
+  background: #101926ed;
+  border: 1px solid #ffffff26;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px #0002;
+  color: #f0f6ff;
+  font:
+    600 12px/1 system-ui,
+    sans-serif;
+  user-select: none;
+}
+.stage .camera-compass {
+  top: 62px;
+  right: 18px;
+}
+.camera-heading {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 36px;
+  height: 36px;
+  margin-right: 4px;
+  font-size: 13px;
+}
+.camera-heading svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+.camera-compass button[role="switch"] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px;
+  min-height: 36px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.camera-compass button[role="switch"]:hover {
+  background: #ffffff10;
+}
+.camera-compass button span {
+  display: flex;
+  align-items: center;
+  width: 26px;
+  height: 15px;
+  border-radius: 8px;
+  background: #637488;
+  padding: 2px;
+}
+.camera-compass button span::after {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: white;
+}
+.camera-compass button[aria-checked="true"] span {
+  background: #77e2c4;
+  justify-content: flex-end;
+}
+.camera-compass button[aria-checked="true"] span::after {
+  background: #112d30;
+}
+@media (max-width: 950px) {
+  .stage .camera-compass {
+    right: 10px;
+  }
+}
+@media (max-width: 600px) {
+  .stage .camera-compass {
+    top: 54px;
+  }
+}

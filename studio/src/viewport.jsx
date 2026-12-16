@@ -20,6 +20,7 @@ import {
   ArrowDown,
   ArrowRight,
 } from "lucide-react";
+import { CameraCompass } from "../../lib/camera-compass";
 import { renderRoom } from "../../lib/scene-renderer.mjs";
 import { palettes, key } from "../../lib/studio-scene.mjs";
 
@@ -133,6 +134,7 @@ export function Stage({
   const background = useRef(null);
   const canvas = useRef(null),
     renderer = useRef(null),
+    compass = useRef(null),
     view = useRef(null),
     walkView = useRef(null),
     turn = useRef(0);
@@ -179,7 +181,11 @@ export function Stage({
         entities: map.entities,
         initialView: walk ? walkView.current : view.current?.id === map.id ? view.current.view : null,
         onSelect: (item) => latest.current.onSelect(item),
-        onTurn: (n) => (turn.current = n),
+        snapEnabled: compass.current?.enabled,
+        onTurn: (n, yaw) => {
+          turn.current = n;
+          compass.current?.update(n, yaw);
+        },
         onError: fail,
       });
       renderer.current = r;
@@ -392,6 +398,13 @@ export function Stage({
       )}
       {walk && (
         <>
+          <CameraCompass
+            ref={compass}
+            onToggle={(enabled) => {
+              renderer.current?.setSnap(enabled);
+              canvas.current?.focus({ preventScroll: true });
+            }}
+          />
           <div className="movement">
             {[ArrowUp, ArrowRight, ArrowDown, ArrowLeft].map((Icon, i) => (
               <button

@@ -3396,5 +3396,5 @@ input::placeholder {
 .immersive-keys {position:absolute;bottom:12px;left:12px;display:grid;grid-template-columns:repeat(3,38px);gap:3px}
 .immersive-keys button:first-child {grid-column:2}
 .immersive-keys button:nth-child(2) {grid-column:1}
-.immersive-label {position:absolute;right:10px;top:10px;font-size:12px;background:#112333d9;color:white;padding:7px 11px;border-radius:7px;pointer-events:none}
+.immersive-label {position:absolute;left:10px;max-width:calc(100% - 164px);top:10px;font-size:12px;background:#112333d9;color:white;padding:7px 11px;border-radius:7px;pointer-events:none}
 .immersive-teammate {width:10px;height:10px;border-radius:50%;background:#57eeae}

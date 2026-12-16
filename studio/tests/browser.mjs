@@ -77,10 +77,32 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
     return download.path();
   };
   await page.goto(url);
+  const snap = page.getByRole("switch", { name: "Snap camera to grid" });
+  assert.equal(await snap.count(), 0);
   await click("Walk through");
+  assert.ok(await snap.isChecked());
+  await snap.click();
+  await click("Exit preview");
+  await click("Walk through");
+  assert.ok(!(await snap.isChecked()));
   await page.locator(".stage canvas").hover();
   await page.mouse.wheel(0, -100);
-  await page.keyboard.press("d");
+  await page.mouse.down();
+  await page.mouse.move(795, 408);
+  await page.mouse.up();
+  await page.getByRole("img", { name: "Forward is East" }).waitFor();
+  const angle = () => page.locator(".camera-heading svg").evaluate((el) => el.style.transform);
+  const unsnapped = await angle();
+  await page.waitForTimeout(850);
+  assert.equal(await angle(), unsnapped);
+  await snap.click();
+  await page.waitForFunction(
+    () =>
+      Math.abs(
+        new DOMMatrix(getComputedStyle(document.querySelector(".camera-heading svg")).transform).b + 1,
+      ) < 0.00001,
+  );
+  await page.keyboard.press("w");
   await button("Enter Memory search").waitFor();
   await page.keyboard.press("e");
   assert.equal(await page.locator("dialog[open]").count(), 0);

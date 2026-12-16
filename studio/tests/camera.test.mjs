@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { followCamera, walkZoom, wallOpacity } from "../../lib/follow-camera.mjs";
+import {
+  cameraTurn,
+  followCamera,
+  snapYaw,
+  startSnap,
+  walkZoom,
+  wallOpacity,
+} from "../../lib/follow-camera.mjs";
 import { fadeObject, fadingBatch } from "../../lib/scene-fade.mjs";
 
 const origin = { x: 0, z: 0 };
@@ -109,4 +116,36 @@ test("Fading one composite object keeps the other instances and shared character
   b.fade(1);
   assert.equal(blend.visible, false);
   assert.deepEqual(alphas(opaque), [1, 1, 1]);
+});
+
+test("Snap follows the WASD quarter turn without wrapping or changing heading", () => {
+  const quarter = Math.PI / 2;
+  for (let turn = -9; turn <= 9; turn++) {
+    const end = turn * quarter;
+    assert.equal(startSnap(end, 0), null);
+    for (const offset of [-0.499, -0.32, 0.04, 0.499]) {
+      const yaw = end + offset * quarter;
+      const snap = startSnap(yaw, 100);
+      assert.equal(snapYaw(snap, 350), yaw);
+      assert.ok(Math.abs(snapYaw(snap, 600) - (yaw + end) / 2) < 1e-12);
+      let remaining = Math.abs(yaw - end);
+      for (let t = 100; t <= 850; t += 5) {
+        const angle = snapYaw(snap, t);
+        assert.ok(cameraTurn(angle) === turn);
+        assert.ok(Math.abs(angle - end) <= remaining);
+        remaining = Math.abs(angle - end);
+      }
+      assert.equal(snapYaw(snap, 850), end);
+      assert.equal(snapYaw(snap, 9999), end);
+    }
+  }
+});
+
+test("A new drag can reverse a partial snap, including at the exact diagonal", () => {
+  const first = startSnap(Math.PI / 4, 0);
+  assert.equal(first.target, Math.PI / 2);
+  const current = snapYaw(first, 500);
+  const next = startSnap(current - 0.6, 500);
+  assert.equal(snapYaw(next, 750), current - 0.6);
+  assert.equal(snapYaw(next, 1250), 0);
 });
