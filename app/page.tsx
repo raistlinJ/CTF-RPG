@@ -863,6 +863,9 @@ export default function Game() {
     kind => playEventSound(kind === "high-five" ? "highFive" : "doubleWow"),
   );
   const conversationInbox = useConversationInbox(user?.username, canAdmin ? "admin" : team?.id, !!user && (canAdmin || !!team));
+  const nearbyAllowed = presence.visibility !== "off" &&
+    (presence.features.messaging || (!canAdmin && presence.visibility === "all" && presence.features.everyone.messaging));
+  const chatTeam = !canAdmin && presence.features.messaging ? team?.id : undefined;
   const dance = isDanceEmote(presence.selfEmote?.emoji) ? presence.selfEmote : undefined;
   const lastCelebrated = useRef<SolveCelebration | null>(null);
   const celebration = solveCelebrations.current;
@@ -1562,6 +1565,7 @@ export default function Game() {
       />
       <TeamPanel
         inbox={conversationInbox}
+        onMessageSent={inWorld ? presence.refreshChat : undefined}
         onEmojiSent={event => {
           presence.sentTeamEmoji(event);
         }}
@@ -1729,6 +1733,7 @@ export default function Game() {
                 playerId={chosen.id}
                 dance={dance}
                 self={selfPlayer}
+                chatLinks={presence.chatLinks}
                 teamEmojis={presence.teamEmojis}
                 emojiCombos={presence.emojiCombos}
                 onSelf={() => setReactionsOpen(true)}
@@ -1846,12 +1851,12 @@ export default function Game() {
               </div>
             )}
           </div>
-          {inWorld && selfPlayer && presence.visibility !== "off" &&
-            (presence.features.messaging || (!canAdmin && presence.visibility === "all" && presence.features.everyone.messaging)) &&
-            <NearbyChat key={JSON.stringify([user.username, team?.id, map, config?.themeRevision,
+          {inWorld && selfPlayer && (nearbyAllowed || chatTeam) &&
+            <NearbyChat key={JSON.stringify([user.username, chatTeam, config?.themeRevision,
               presence.visibility, presence.features.messaging, presence.features.everyone.messaging])}
-              say={presence.say} onTyping={presence.reportTyping} players={presence.players}
-              self={selfPlayer} mutes={personalMutes.settings} />}
+              map={map} nearbyAllowed={nearbyAllowed} team={chatTeam} inbox={conversationInbox}
+              onTeamSent={presence.refreshChat} say={presence.say} onTyping={presence.reportTyping}
+              players={presence.players} self={selfPlayer} mutes={personalMutes.settings} />}
           <ExpeditionPanel immersive={showing3D} username={user.username} team={team?.name} crowned={presence.self.crowned}
             personalScore={presence.self.personalScore} teamScore={presence.self.teamScore}
             solved={solved.length} notice={notice} complete={expeditionComplete}>

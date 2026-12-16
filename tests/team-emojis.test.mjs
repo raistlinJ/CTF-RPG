@@ -376,3 +376,63 @@ test("administrators can send team emojis without team membership; effects follo
     assert.equal((await s.send(teacher, s.alpha, "👋")).status, 403);
   } finally { s.sqlite.close(); }
 });
+
+test("3D delivery lines use the actual sender and audience, without exposing team text", async t => {
+  const s = await fixture();
+  t.after(() => s.sqlite.close());
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { alice, annika, bobby, bruno, carol } = s.clients;
+  const position = { map: "town", x: 18, y: 20, themeRevision: 0, nearbyChat: true };
+  const activity = async call => (await call("/api/presence", position)).data;
+  const routes = async call => (await activity(call)).chatLinks || [];
+  const body = { id: crypto.randomUUID(), team: s.alpha, text: "private-team-body", ownTeamOnly: true };
+  assert.equal((await alice("/api/team-social", { ...body, team: s.beta })).status, 409);
+  assert.equal((await alice("/api/team-social", body)).status, 200);
+  assert.equal((await alice("/api/team-social", body)).status, 200);
+  const incoming = await activity(annika);
+  assert.equal(JSON.stringify(incoming).includes(body.text), false);
+  assert.deepEqual(incoming.chatLinks, [{
+    id: body.id, sender: "alice", outgoing: false, toTeam: { id: s.alpha }, remainingMs: EMOTE_DURATION_MS,
+  }]);
+  assert.equal((await routes(alice))[0].outgoing, true);
+  assert.deepEqual(await routes(bobby), []);
+  assert.deepEqual(await routes(carol), []);
+  assert.equal((await alice("/api/presence", { ...position, nearbyChat: false })).data.chatLinks, undefined);
+  assert.equal((await alice("/api/presence", { ...position, motionOnly: true })).data.chatLinks, undefined);
+  now++;
+  await s.send(alice, s.alpha, "👋");
+  assert.equal((await routes(annika))[1].emoji, "👋");
+  assert.deepEqual(await s.feed(annika), []);
+  await s.send(alice, s.beta, "external-body");
+  assert.equal((await routes(bobby)).length, 1);
+  assert.equal((await routes(bruno)).length, 1);
+  await bobby("/api/chat-mutes", { action: "set", revision: 0, username: "alice", muted: true });
+  assert.deepEqual(await routes(bobby), []);
+  assert.equal((await routes(bruno)).length, 1);
+  now += EMOTE_DURATION_MS;
+  assert.deepEqual(await routes(bruno), []);
+  assert.deepEqual(await routes(annika), []);
+});
+
+test("3D team chat follows membership and permissions even when the map hides players", async t => {
+  const s = await fixture();
+  t.after(() => s.sqlite.close());
+  const { alice, annika, bobby, teacher } = s.clients;
+  const path = "/api/team-social?view=conversation&team=" + s.alpha;
+  const send = () => alice("/api/team-social", { id: crypto.randomUUID(), team: s.alpha, text: "Across rooms", ownTeamOnly: true });
+  await teacher("/api/admin/presence", { visibility: "off", revision: 0 });
+  assert.equal((await send()).status, 200);
+  assert.deepEqual((await annika(path)).data.messages.map(m => m.text), ["Across rooms"]);
+  assert.deepEqual((await bobby(path)).data.messages, []);
+  const result = (await annika("/api/presence", { map: "town", x: 18, y: 20, themeRevision: 0, nearbyChat: true })).data;
+  assert.equal(result.visibility, "off");
+  assert.ok(!result.chatLinks?.length);
+  s.sqlite.prepare("UPDATE teams SET muted=1 WHERE id=?").run(s.alpha);
+  assert.equal((await send()).status, 403);
+  s.sqlite.prepare("UPDATE teams SET muted=0 WHERE id=?").run(s.alpha);
+  const settings = (await teacher("/api/admin/team-social")).data;
+  await teacher("/api/admin/team-social", { ...settings, messaging: false });
+  assert.equal((await send()).status, 403);
+  assert.deepEqual((await annika(path)).data.messages, []);
+});

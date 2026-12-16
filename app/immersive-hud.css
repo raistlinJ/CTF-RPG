@@ -7,6 +7,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
   --glass: rgba(9, 23, 35, .88);
   --line: 1px solid #c0ebf139;
   --mint: #8ef2d1;
+  --chat-width: clamp(302px, 30vw, 350px);
   position: fixed;
   inset: 0;
   isolation: isolate;
@@ -292,6 +293,22 @@ body:has(.game-page.in-world) { overflow: hidden; }
   .in-world .hud-notice { bottom: calc(var(--bottom) + 117px); }
 }
 
+/* Keep arrival directions readable beside the 3D feed in split windows. */
+@media (min-width: 601px) and (max-width: 1250px) {
+  .in-world:has(.nearby-feed) .hud-notice {
+    left: calc(50% + var(--chat-width) / 2 + 6px);
+    max-width: min(530px, 100% - var(--chat-width) - 2 * var(--edge) - 12px);
+  }
+}
+@media (max-width: 600px) {
+  .in-world:has(.nearby-feed) .hud-notice {
+    top: calc(var(--top) + 154px);
+    bottom: auto;
+    font-size: 12px;
+    padding: 8px 12px;
+  }
+}
+
 .in-world .immersive-keys button { touch-action: none; user-select: none; }
 .in-world .immersive-map canvas.over-player,
 .in-world .immersive-map .player-label {
@@ -417,7 +434,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
   z-index: 5;
   left: var(--edge);
   bottom: calc(var(--bottom) + var(--lift) + var(--crown) + var(--controls));
-  width: clamp(268px, 30vw, 342px);
+  width: var(--chat-width);
   max-width: calc(100% - 2 * var(--edge));
   overflow: hidden;
   text-align: left;
@@ -468,7 +485,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
   font: inherit;
   white-space: nowrap;
 }
-.nearby-feed-bar .nearby-launch { margin-right: auto; }
+.nearby-feed-bar .nearby-launch { margin-left: auto; padding: 0 9px; }
 .nearby-launch kbd {
   font: 600 10px/1.4 var(--app-font);
   padding: 1px 5px;
@@ -478,7 +495,6 @@ body:has(.game-page.in-world) { overflow: hidden; }
   border-radius: 5px;
 }
 .nearby-feed-bar .nearby-toggle { border-left: 1px solid #b8e5f329; min-width: 40px; }
-.nearby-feed-bar .nearby-latest { gap: 3px; font-size: 12px; padding: 0 7px; }
 .nearby-unread {
   background: var(--mint);
   border-radius: 12px;
@@ -510,7 +526,6 @@ body:has(.game-page.in-world) { overflow: hidden; }
   .nearby-feed .nearby-lines { max-height: clamp(46px, 100dvh - 430px, 74px); }
   .in-world:has(.nearby-feed[data-collapsed=false]) .play-heading { visibility: hidden; }
 }
-.in-world:has(.nearby-composer[open]) .nearby-feed { bottom: calc(var(--bottom) + 116px); }
 .in-world:has(.nearby-composer[open]) .nearby-feed-bar { display: none; }
 .in-world:has(.nearby-composer[open]) .nearby-feed[data-collapsed=true] { display: none; }
 .in-world .nearby-composer {
@@ -536,7 +551,6 @@ body:has(.game-page.in-world) { overflow: hidden; }
   color: #dcebf5;
   background: transparent;
 }
-.nearby-heading button { margin-left: auto; }
 .nearby-composer span { color: #bbcfde; font: 500 12px/1.2 var(--app-font); }
 .nearby-entry { border: 1px solid #7394a6; border-radius: 11px; padding: 4px; }
 .nearby-entry:focus-within { border-color: var(--mint); }
@@ -632,3 +646,99 @@ body:has(.game-page.in-world) { overflow: hidden; }
   padding: 6px 8px;
 }
 .player-typing:has(+ .player-speech)::after { display: none; }
+
+/* The same channel choices appear in the feed and in the composer. */
+.chat-channels {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 4px;
+}
+.in-world .chat-channels button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  width: auto;
+  background: transparent;
+  color: #cadde7;
+  font: 650 12px/1.2 var(--app-font);
+  border: 0;
+  border-radius: 8px;
+  margin: 0;
+  padding: 0 8px;
+}
+.in-world .chat-channels button:hover, .chat-quick-emoji button:hover { background: #254154; }
+.in-world .chat-channels button[aria-pressed=true] { background: #204448; color: var(--mint); }
+.nearby-feed .nearby-latest {
+  position: absolute;
+  right: 8px;
+  bottom: 45px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: #163546;
+  border: 1px solid #a0e8db80;
+  border-radius: 20px;
+  color: var(--mint);
+  font: 600 12px/1.2 var(--app-font);
+}
+.chat-quick-emoji { display: flex; gap: 3px; margin-top: 5px; }
+.nearby-line { white-space: pre-wrap; }
+.chat-quick-emoji button { font-size: 19px; }
+.nearby-composer .nearby-heading .chat-channels { padding-left: 0; }
+.nearby-composer .nearby-heading > span { text-align: right; margin-left: auto; }
+.nearby-composer .nearby-heading > button { flex-shrink: 0; }
+.in-world:has(.nearby-composer[open]) .nearby-feed { bottom: calc(var(--bottom) + 164px); }
+@media (max-width: 600px), (max-height: 500px) {
+  .in-world .chat-channels button { padding: 0 6px; }
+  .in-world .nearby-feed { width: min(298px, 100% - 2 * var(--edge)); }
+  .nearby-composer .nearby-heading > span { font-size: 11px; }
+}
+@media (max-width: 360px) {
+  .chat-channels svg { display: none; }
+  .nearby-heading { gap: 3px; }
+  .in-world .chat-channels button { padding-inline: 4px; }
+}
+@media (max-height: 370px) {
+  .in-world:has(.nearby-composer[open]) .nearby-feed { display: none; }
+}
+
+.chat-routes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.chat-route { visibility: hidden; color: #acffe5; }
+.chat-route.incoming { color: #e0d6ff; }
+.chat-route path {
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 1 7;
+  fill: none;
+  filter: drop-shadow(0 1px 2px #001427);
+}
+.chat-route text {
+  offset-distance: 50%;
+  offset-rotate: 0deg;
+  fill: currentColor;
+  font-size: 18px;
+  stroke: #0a2339;
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-route path { animation: chat-flow .75s linear infinite; }
+  .chat-route text { animation: chat-delivery 1.6s ease-in-out infinite; }
+}
+@keyframes chat-flow { to { stroke-dashoffset: -16; } }
+@keyframes chat-delivery {
+  0% { offset-distance: 0%; opacity: 0; }
+  15%, 85% { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}

@@ -12,7 +12,11 @@ import type { SentTeamEmoji, TeamEmojiEvent } from "./team-emoji-effects";
 export type ChallengeSolve = { id: string; map: string; x: number; y: number; count: number };
 export type SolveShine = ChallengeSolve & { key: string };
 type TimedSpeech = { id: number; text: string; remainingMs: number };
-type PlayerSpeech = { id: number; text: string; expiresAt: number };
+type PlayerSpeech = { id: number; text: string; expiresAt: number; targets?: string[] };
+export type ChatDelivery = {
+  id: string; sender: string; outgoing: boolean; toTeam: { id: string };
+  toUser?: string; emoji?: string; expiresAt: number;
+};
 type TimedEmote = { emoji: string; remainingMs: number };
 type SelfPresence = {
   teammate: boolean;
@@ -57,10 +61,10 @@ export function usePlayerPresence(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ map, themeRevision, say: text }),
       });
-      const result = await response.json() as { speech?: TimedSpeech; error?: string };
+      const result = await response.json() as { speech?: TimedSpeech; targets?: string[]; error?: string };
       if (!response.ok) return result.error || "Could not send. Try again.";
       const speech = receiveSpeech(undefined, result.speech, Date.now());
-      if (speech) setSpoken({ username, map, speech });
+      if (speech) setSpoken({ username, map, speech: { ...speech, targets: result.targets } });
     } catch {
       return "Connection lost. Try again.";
     }
@@ -131,6 +135,7 @@ export function usePlayerPresence(
   const [snapshot, setSnapshot] = useState<{
       map: string;
       players: NearbyPlayer[];
+      links?: ChatDelivery[];
     }>({ map, players: [] }),
     [self, setSelf] = useState<SelfPresence>({ teammate: false, crowned: false }),
     [visibility, setVisibility] = useState("team"),
@@ -166,6 +171,7 @@ export function usePlayerPresence(
     setChallengeSolves([]);
     let live = true;
     let roster: NearbyPlayer[] = [];
+    let links: ChatDelivery[] = [];
     let fullAt = 0, lastRequest = 0, activeUntil = 0;
     let movementTimer: ReturnType<typeof setTimeout> | undefined;
     let hiddenPlayers = false, reconnecting = false;
@@ -206,6 +212,7 @@ export function usePlayerPresence(
         gameRevision: string;
         challengeSolves: ChallengeSolve[];
         players: (Omit<NearbyPlayer, "emote" | "speech"> & { emote?: TimedEmote; speech?: TimedSpeech })[];
+        chatLinks?: (Omit<ChatDelivery, "expiresAt"> & { remainingMs: number })[];
         teamEmojis?: (Omit<TeamEmojiEvent, "expiresAt"> & { remainingMs: number })[];
         emojiCombos?: (Omit<EmojiComboEffect, "expiresAt"> & { remainingMs: number })[];
         visibility: string;
@@ -252,7 +259,7 @@ export function usePlayerPresence(
           if (moved || typingChanged || updated.length !== roster.length) {
             if (moved || updated.length !== roster.length) activeUntil = performance.now() + 1400;
             roster = updated;
-            setSnapshot({ map: sent.map, players: roster });
+            setSnapshot({ map: sent.map, players: roster, links });
           }
           if (checkProgress || positions.size !== updated.length) refreshPresence.current?.();
           return;
@@ -289,7 +296,10 @@ export function usePlayerPresence(
           emote: presenceEmote(prior.get(player.username)?.emote, player.emote, receivedAt),
           speech: receiveSpeech(prior.get(player.username)?.speech, player.speech, receivedAt),
         }));
-        setSnapshot({ map: sent.map, players: roster });
+        links = (d.chatLinks ?? []).map(({ remainingMs, ...link }) => ({
+          ...link, expiresAt: receivedAt + remainingMs,
+        }));
+        setSnapshot({ map: sent.map, players: roster, links });
         setVisibility(d.visibility);
         setSelf(d.self);
         setFeatures(d.teamFeatures);
@@ -347,6 +357,8 @@ export function usePlayerPresence(
   }, [username, enabled, themeRevision]);
   return {
     reportPosition,
+    refreshChat: () => refreshPresence.current?.(),
+    chatLinks: immersive && snapshot.map === map ? snapshot.links : undefined,
     reportTyping,
     selfTypingAt,
     say,

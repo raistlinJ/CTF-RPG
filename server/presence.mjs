@@ -119,7 +119,8 @@ export async function handlePresence(
   if (motionOnly && setting.visibility === "off") return reply({ positions: [] });
   const { social, crowned } = motionOnly || speaking
     ? {}
-    : await presenceDetails({db, config, catalog, u, admin, member, now, themeRevision});
+    : await presenceDetails({db, config, catalog, u, admin, member, now, themeRevision,
+        links: body.nearbyChat === true && setting.visibility !== "off"});
   if (setting.visibility === "off")
     return reply({
       visibility: "off",
@@ -299,20 +300,20 @@ async function sendSpeech({db, config, u, admin, engine, map, themeRevision, now
   if (!features.messaging && (admin || visibility !== "all" || !features.everyone.messaging))
     return reply({ error: "Nearby chat is turned off." }, 403);
   // Freeze the audience so walking up later cannot reveal a conversation.
-  const audience = visible.filter(r => withinRange(sender, r) && teamPolicy(features, internal(r)).messaging)
-    .map(r => r.user);
+  const audience = visible.filter(r => withinRange(sender, r) && teamPolicy(features, internal(r)).messaging);
   await db.prepare("DELETE FROM player_speech WHERE created_at<=?").bind(now - SPEECH_MS).run();
   const result = await db.prepare(`INSERT INTO player_speech(user,map,theme_revision,text,audience,created_at)
     SELECT user,map,theme_revision,?,?,? FROM player_presence WHERE user=? AND map=? AND theme_revision=?
     ON CONFLICT(user) DO UPDATE SET map=excluded.map,theme_revision=excluded.theme_revision,
     text=excluded.text,audience=excluded.audience,created_at=excluded.created_at WHERE player_speech.created_at<=?`)
-    .bind(text, JSON.stringify(audience), now, u.id, map, themeRevision, now - 1500).run();
+    .bind(text, JSON.stringify(audience.map(r => r.user)), now, u.id, map, themeRevision, now - 1500).run();
   if (!(result.meta?.changes ?? result.changes))
     return reply({ error: "Wait a moment before sending another message." }, 429);
-  return reply({ speech: { id: now, text, remainingMs: SPEECH_MS } });
+  // Only the sender gets the visible endpoints. Personal mute rules remain private.
+  return reply({ speech: { id: now, text, remainingMs: SPEECH_MS }, targets: audience.map(r => r.username) });
 }
 
-async function presenceDetails({db, config, catalog, u, admin, member, now, themeRevision}) {
+async function presenceDetails({db, config, catalog, u, admin, member, now, themeRevision, links}) {
   const features = await teamFeatures(db, config);
   const standings = features.scores || features.everyone.scores
     ? await sharedTeamStandings(db, config) : new Map();
@@ -336,7 +337,7 @@ async function presenceDetails({db, config, catalog, u, admin, member, now, them
     count: solveCount(c, counts),
   }));
   const social = {
-    ...(await teamEmojiActivity(db, config, u, member?.team, features, now, admin)),
+    ...(await teamEmojiActivity(db, config, u, member?.team, features, now, admin, links)),
     notifications: await notificationStats(db,u),
     challengeSolves,
     gameRevision: `${themeRevision}:${currentCatalog.revision}:${settings.revision}:${[...milestones].join(",")}:${completions.map((r) => `${r.challenge}=${r.points}@${r.user}`).join(",")}:${JSON.stringify(hints.map(h => [h.challenge, h.hint, h.cost]))}:${JSON.stringify(submitted)}:${closed.join(",")}`,

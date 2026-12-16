@@ -3,19 +3,29 @@
 import { Crown, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import { TYPING_TTL_MS } from "@/lib/nearby-chat.mjs";
 import { placePlayerLabels } from "@/lib/player-labels.mjs";
+import { chatLinks, projectedChatPath } from "@/lib/chat-links.mjs";
 import { isPlayerEmote } from "@/lib/player-emotes.mjs";
 import { PlayerEmoteBubble, type PlayerEmote } from "./player-emotes";
 import type { TeamEmojiEvent } from "./team-emoji-effects";
-import type { NearbyPlayer } from "./use-player-presence";
+import type { ChatDelivery, NearbyPlayer } from "./use-player-presence";
 import { useEffect, useState, type Ref } from "react";
 
-type Anchors = Map<string, { x: number; y: number; distance: number }>;
+type Anchors = Map<string, { x: number; y: number; chestY: number; distance: number }>;
 
 // Player content is React-owned. The renderer only moves existing tags,
 // keeping camera motion and interpolation out of the React render cycle.
 export function positionPlayerLabels(layer: HTMLDivElement | null, anchors: Anchors) {
   if (!layer?.childElementCount) return;
   const width = layer.clientWidth, height = layer.clientHeight;
+  for (const route of layer.querySelectorAll<SVGGElement>(".chat-route")) {
+    const { from, to, lane } = route.dataset;
+    const path = projectedChatPath(anchors.get(from!), anchors.get(to!), width, height, Number(lane));
+    route.style.visibility = path ? "visible" : "hidden";
+    const line = route.querySelector("path")!;
+    if (!path || line.getAttribute("d") === path) continue;
+    line.setAttribute("d", path);
+    route.querySelector("text")!.style.offsetPath = `path("${path}")`;
+  }
   const tags = Array.from(layer.querySelectorAll<HTMLElement>(".player-tag"));
   const labels = tags.flatMap(tag => {
     const username = tag.dataset.anchor!;
@@ -63,11 +73,28 @@ function TypingBubble({ username, heartbeat }: { username: string; heartbeat?: n
   </span>;
 }
 
-export function PlayerLabels({ ref, players, self, events, onPlayer }: {
+type Route = { key: string; from: string; to: string; lane: number; emoji?: string; expiresAt: number };
+
+function ChatRoute({ route }: { route: Route }) {
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setExpired(true), Math.max(0, route.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [route.expiresAt]);
+  if (expired) return null;
+  return <g className={`chat-route ${route.from ? "incoming" : "outgoing"}`}
+    data-from={route.from} data-to={route.to} data-lane={route.lane}>
+    <path />
+    <text textAnchor="middle" dominantBaseline="central">{route.emoji || "✉"}</text>
+  </g>;
+}
+
+export function PlayerLabels({ ref, players, self, events, links = [], onPlayer }: {
   ref: Ref<HTMLDivElement>;
   players: NearbyPlayer[];
   self?: NearbyPlayer;
   events: TeamEmojiEvent[];
+  links?: ChatDelivery[];
   onPlayer: (player: NearbyPlayer) => void;
 }) {
   // Directed messages are already filtered for this viewer. Never publish
@@ -86,7 +113,11 @@ export function PlayerLabels({ ref, players, self, events, onPlayer }: {
     </>;
   }
   const own = self && bubble(self);
+  const routes: Route[] = chatLinks(players, self, [...events, ...links]);
   return <div className="player-labels" ref={ref} role="group" aria-label="Players in view">
+    {routes.length > 0 && <svg className="chat-routes" aria-hidden="true">
+      {routes.map(route => <ChatRoute key={route.key} route={route} />)}
+    </svg>}
     {own && <div className="player-tag" data-anchor="">{own}</div>}
     {players.map(player => {
       const admin = player.role === "admin";

@@ -1,18 +1,33 @@
 "use client";
 
-import { ArrowDown, ChevronDown, ChevronUp, MessageCircle } from "lucide-react";
-import { memo, useId, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown, ChevronDown, ChevronUp, MessageCirclePlus, MapPin, UsersRound } from "lucide-react";
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { addNearbyMessages, CHAT_RADIUS } from "@/lib/nearby-chat.mjs";
 import type { NearbyPlayer } from "./use-player-presence";
 import type { PersonalMutes } from "./personal-mutes";
+import type { ChatLine as Entry, useTeamChat } from "./use-team-chat";
 
-type Entry = {
-  key: string;
-  username: string;
-  id: number;
-  text: string;
-  kind: "self" | "teammate" | "instructor" | "other";
+export type Channel = "nearby" | "team";
+type Channels = {
+  channel: Channel;
+  select: (channel: Channel) => void;
+  nearbyAllowed: boolean;
+  teamAllowed: boolean;
+  disabled: boolean;
+  nearbyUnread?: number;
+  teamUnread?: number;
 };
+
+export function ChatChannels({ channel, select, nearbyAllowed, teamAllowed, disabled, nearbyUnread, teamUnread }: Channels) {
+  return <div className="chat-channels" role="group" aria-label="Chat channel">
+    {nearbyAllowed && <button type="button" aria-pressed={channel === "nearby"} disabled={disabled}
+      onClick={() => select("nearby")}><MapPin size={14} /> Nearby
+      {!!nearbyUnread && <span className="nearby-unread">{nearbyUnread}</span>}</button>}
+    {teamAllowed && <button type="button" aria-pressed={channel === "team"} disabled={disabled}
+      onClick={() => select("team")}><UsersRound size={14} /> Team
+      {!!teamUnread && <span className="nearby-unread">{teamUnread}</span>}</button>}
+  </div>;
+}
 
 const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
@@ -21,6 +36,7 @@ const HistoryLine = memo(function HistoryLine({ message }: { message: Entry }) {
   return <li className={`nearby-line ${message.kind}`}>
     <time dateTime={new Date(message.id).toISOString()}>{clock.format(message.id)}</time>
     <bdi className="nearby-author">{message.kind === "self" ? "You" : message.username}</bdi>{" "}
+    {message.toUser && <small>→ {message.kind === "self" ? message.toUser : "you"} </small>}
     <bdi>{message.text}</bdi>
   </li>;
 });
@@ -33,7 +49,9 @@ function initiallyCollapsed(key: string) {
   return window.matchMedia("(max-height: 500px), (max-width: 600px)").matches;
 }
 
-export function NearbyHistory({ players, self, mutes, open }: {
+export function NearbyHistory({ players, self, mutes, open, channels, teamChat }: {
+  channels: Channels;
+  teamChat: ReturnType<typeof useTeamChat>;
   players: NearbyPlayer[];
   self: NearbyPlayer;
   mutes: PersonalMutes["settings"];
@@ -44,35 +62,43 @@ export function NearbyHistory({ players, self, mutes, open }: {
   const [history, setHistory] = useState<Entry[]>([]);
   const list = useRef<HTMLOListElement>(null);
   const id = useId();
-  // A snapshot of read keys also handles simultaneous speakers and a full feed.
-  const [pausedAt, setPausedAt] = useState<Set<string> | null>(() => collapsed ? new Set() : null);
-  // The merge preserves identity for repeated presence polls, including
-  // long-lived bubbles already pushed out of the bounded history.
+  const { channel } = channels;
+  const team = channel === "team";
+  const [paused, setPaused] = useState<Channel | null>(null);
+  const [seen, setSeen] = useState<Entry[]>([]);
+  const following = !collapsed && paused !== channel;
+  // Merge even on the Team tab so delivered nearby bubbles aren't lost.
   const next = addNearbyMessages(history, players, self);
   if (next !== history) setHistory(next);
-  const messages = history.filter(entry => {
+  if (!team && following && seen !== next) setSeen(next);
+  const nearby = history.filter(entry => {
     if (!mutes || entry.kind !== "other") return true;
     return !(Object.hasOwn(mutes.overrides, entry.username) ? mutes.overrides[entry.username] : mutes.muteAll);
   });
-  const unread = pausedAt ? messages.filter(m => m.kind !== "self" && !pausedAt.has(m.key)).length : 0;
+  const messages = team ? teamChat.lines : nearby;
+  const nearbyUnread = nearby.filter(m => m.kind !== "self" && !seen.includes(m)).length;
+  const unread = team ? teamChat.unread : nearbyUnread;
+  useEffect(() => {
+    if (team && following && !document.hidden && teamChat.unread) teamChat.read();
+  }, [team, following, teamChat]);
   useLayoutEffect(() => {
     const el = list.current;
-    if (pausedAt || !el) return;
+    if (!following || !el) return;
     const follow = () => { el.scrollTop = el.scrollHeight; };
     follow();
     const observer = new ResizeObserver(follow);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [history, pausedAt, mutes]);
+  }, [history, following, mutes, channel, teamChat.lines]);
   function toggle() {
-    setPausedAt(collapsed ? null : new Set(messages.map(m => m.key)));
+    setPaused(null);
     setCollapsed(!collapsed);
     try { localStorage.setItem(preference, collapsed ? "0" : "1"); } catch { /* Session only. */ }
   }
-  const action = collapsed ? "Expand nearby chat history" : "Collapse nearby chat history";
-  return <section className="nearby-feed" aria-label="Nearby chat history" data-collapsed={collapsed}>
-    <ol ref={list} id={id} className="nearby-lines" hidden={collapsed}
-      aria-label="Recent nearby messages" tabIndex={0}
+  const action = `${collapsed ? "Expand" : "Collapse"} ${channel} chat history`;
+  return <section className="nearby-feed" aria-label="Chat history" data-collapsed={collapsed}>
+    <ol key={channel} ref={list} id={id} className="nearby-lines" hidden={collapsed}
+      aria-label={`Recent ${channel} messages`} tabIndex={0}
       onKeyDown={event => {
         if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key))
           event.stopPropagation();
@@ -81,24 +107,31 @@ export function NearbyHistory({ players, self, mutes, open }: {
         if (collapsed) return;
         const el = event.currentTarget;
         const atEnd = el.scrollHeight - el.clientHeight - el.scrollTop <= 5;
-        if (atEnd && pausedAt) setPausedAt(null);
-        if (!atEnd && !pausedAt) setPausedAt(new Set(messages.map(m => m.key)));
+        setPaused(atEnd ? null : channel);
       }}>
-      {!messages.length && <li className="nearby-empty">Chat with players within {CHAT_RADIUS} squares.</li>}
+      {team && teamChat.status && <li className="nearby-empty">{teamChat.status}</li>}
+      {!messages.length && !(team && teamChat.status) && <li className="nearby-empty">
+        {team ? "Chat with teammates in any room." : `Chat with players within ${CHAT_RADIUS} squares.`}
+      </li>}
       {messages.map(message => <HistoryLine key={message.key} message={message} />)}
     </ol>
+    {!collapsed && !following && <button type="button" className="nearby-latest"
+      aria-label={`Jump to latest ${channel} messages`} onClick={() => setPaused(null)}>
+      <ArrowDown size={14} /> {unread ? `${unread} new` : "Latest"}
+    </button>}
     <div className="nearby-feed-bar">
+      <ChatChannels {...channels} nearbyUnread={nearbyUnread} teamUnread={teamChat.unread}
+        select={next => {
+          setPaused(null);
+          if (collapsed) toggle();
+          channels.select(next);
+        }} />
       <button type="button" className="nearby-launch" onClick={open} aria-keyshortcuts="T"
-        aria-haspopup="dialog" title="Send a nearby message (T)">
-        <MessageCircle size={16} /> Nearby chat <kbd>T</kbd>
+        aria-haspopup="dialog" aria-label={team ? "Team chat" : "Nearby chat"} title={`Send a ${channel} message (T)`}>
+        <MessageCirclePlus size={16} /><kbd>T</kbd>
       </button>
-      {!collapsed && pausedAt && <button type="button" className="nearby-latest"
-        aria-label="Jump to latest nearby messages" onClick={() => setPausedAt(null)}>
-        <ArrowDown size={14} /> {unread ? `${unread} new` : "Latest"}
-      </button>}
       <button type="button" className="nearby-toggle" title={action} onClick={toggle}
-        aria-controls={id} aria-expanded={!collapsed} aria-label={unread && collapsed ? `${action}, ${unread} new` : action}>
-        {collapsed && unread > 0 && <span className="nearby-unread">{unread}</span>}
+        aria-controls={id} aria-expanded={!collapsed} aria-label={action}>
         {collapsed ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
       </button>
     </div>

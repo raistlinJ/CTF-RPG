@@ -246,6 +246,9 @@ export async function handleTeamSocial(
         { error: "Choose a team and write a message of 1–1000 characters." },
         400,
       );
+    // A stale 3D team tab must never turn into an external team send.
+    if (body.ownTeamOnly === true && (admin || body.team !== own || body.recipient !== undefined))
+      return reply({ error: "Your team changed. Reload the game before sending." }, 409);
     let recipient = null;
     if (body.recipient !== undefined) {
       if (typeof body.recipient !== "string" || !/^[a-z0-9_-]{3,24}$/.test(body.recipient) || !isPlayerEmote(body.text.trim()) || body.team === "instructors")

@@ -70,6 +70,7 @@ export default function TeamPanel({
   onRead,
   personalMutes,
   onEmojiSent,
+  onMessageSent,
   inbox,
   initialMode = "emoji",
 }: {
@@ -79,6 +80,7 @@ export default function TeamPanel({
   onSelect: (id: string | null) => void;
   onRead: (at: number) => void;
   personalMutes?: PersonalMutes;
+  onMessageSent?: () => void;
   onEmojiSent?: (event: SentTeamEmoji) => void;
   inbox: ConversationInbox;
   initialMode?: "text" | "emoji";
@@ -228,6 +230,7 @@ export default function TeamPanel({
       if (!r.ok) throw Error(d.error || "Could not send message.");
       if (version === generation.current) {
         if (emoji && target !== "instructors" && (data.isAdmin || target !== data.ownTeam)) onEmojiSent?.({ id: request.current.id, emoji, toTeam: { id: target, label: data.team.label } });
+        else onMessageSent?.();
         if (!emoji) setText("");
         request.current = { id: "", text: "", team: "" };
         nearBottom.current = true;

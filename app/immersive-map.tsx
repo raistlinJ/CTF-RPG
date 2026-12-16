@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { CameraCompass, type CompassHandle } from "@/lib/camera-compass";
 import { createWorld, activeWorld } from "@/lib/world-data.mjs";
 import { PlayerLabels, positionPlayerLabels } from "./player-labels";
-import type { NearbyPlayer } from "./use-player-presence";
+import type { ChatDelivery, NearbyPlayer } from "./use-player-presence";
 import { TeamEmojiNotices, type TeamEmojiEvent } from "./team-emoji-effects";
 import type { EmojiComboEffect } from "./emoji-combo-effects";
 import type { useFreeMovement } from "./use-free-movement";
@@ -24,6 +24,7 @@ type Props = {
   dance?: NearbyPlayer["emote"];
   self?: NearbyPlayer;
   teamEmojis: TeamEmojiEvent[];
+  chatLinks?: ChatDelivery[];
   emojiCombos: EmojiComboEffect[];
   onSelf: () => void;
   pos: { x: number; y: number };
@@ -115,15 +116,15 @@ export default function ImmersiveMap(props: Props) {
   }, [scene, layout]);
   useLayoutEffect(() => {
     runtime.current?.player(pos, players, dance);
-  }, [pos, players, dance, props.self?.emote, props.self?.speech, props.self?.typingAt, props.teamEmojis]);
+  }, [pos, players, dance, props.self?.emote, props.self?.speech, props.self?.typingAt, props.teamEmojis, props.chatLinks]);
   return (
     <div className="world immersive-map">
       <canvas
         ref={canvas}
         tabIndex={0}
-        aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD, hold Shift to run, press R to react, T to chat nearby and Enter to search."
+        aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD, hold Shift to run, press R to react, T to chat and Enter to search."
       />
-      <PlayerLabels ref={labels} players={players} self={props.self} events={props.teamEmojis} onPlayer={props.onPlayer} />
+      <PlayerLabels ref={labels} players={players} self={props.self} events={props.teamEmojis} links={props.chatLinks} onPlayer={props.onPlayer} />
       <TeamEmojiNotices events={props.teamEmojis} combos={props.emojiCombos} />
       <CameraCompass
         ref={compass}
