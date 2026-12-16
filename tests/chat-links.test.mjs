@@ -33,3 +33,23 @@ test("projection follows camera coordinates and hides offscreen endpoints", () =
   assert.match(projectedChatPath(a, a, 500, 400, 0), /^M100 200 C/);
   assert.notEqual(projectedChatPath(a, b, 500, 400, 1), projectedChatPath(a, b, 500, 400, 0));
 });
+
+test("NPC deliveries reach only the addressed character, even with a namesake player nearby", () => {
+  for (const matched of [false, true]) {
+    const event = { id: "wave", entity: { id: "bob" }, reaction: { matched, emoji: "👋" }, expiresAt: matched ? 5000 : 2000 };
+    const links = chatLinks([bob, eva], alice, [], event);
+    assert.equal(links.length, 1);
+    assert.deepEqual([links[0].from, links[0].to, links[0].emoji, links[0].expiresAt],
+      ["", "npc:bob", "👋", event.expiresAt]);
+    assert.deepEqual(chatLinks([], alice, [], event), links);
+    assert.deepEqual(chatLinks([bob], alice, [], null), []);
+    const simultaneous = chatLinks([bob], { ...alice, emote: { emoji: "👍", expiresAt: 4000 } }, [], event);
+    assert.deepEqual(simultaneous.map(link => [link.to, link.lane]), [["npc:bob", 0], ["bob", 0]]);
+  }
+});
+
+test("an NPC directly ahead gets a visible arc beside the overlapping silhouettes", () => {
+  const start = { x: 0.5, chestY: 0.6 }, end = { x: 0.5, chestY: 0.5 };
+  assert.match(projectedChatPath(start, end, 400, 700, 0, true), /^M200 420 C104 420 104 350 200 350$/);
+  assert.equal(projectedChatPath(start, undefined, 400, 700, 0, true), "");
+});

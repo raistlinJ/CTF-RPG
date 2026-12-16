@@ -9,7 +9,7 @@ import { useHeldMovement } from "./use-held-movement";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import TeamPanel from "./team-panel";
 import { ExpeditionNotice, ExpeditionPanel, FullscreenToggle, ReactionPicker } from "./immersive-hud";
-import { NearbyChat } from "./nearby-chat";
+import { NearbyChat, type ChatHandle } from "./nearby-chat";
 import ImmersiveMap, { type ScenePlan } from "./immersive-map";
 import { useConversationInbox } from "./use-conversation-inbox";
 import AdminWarp from "./admin-warp";
@@ -862,10 +862,19 @@ export default function Game() {
     readMessagesAt,
     kind => playEventSound(kind === "high-five" ? "highFive" : "doubleWow"),
   );
-  const conversationInbox = useConversationInbox(user?.username, canAdmin ? "admin" : team?.id, !!user && (canAdmin || !!team));
+  const chatRef = useRef<ChatHandle>(null);
+  function showPlayer(p: NearbyPlayer) {
+    setPlayerTile({ map, x: p.x, y: p.y, players: [p] });
+  }
+  const conversationInbox = useConversationInbox(user?.username, canAdmin ? "admin" : team?.id, !!user && (canAdmin || !!team), inWorld);
+  const privateLinks = user ? conversationInbox.direct.filter(c => c.expiresAt).map(c => ({
+    id: "dm-" + c.latest, outgoing: c.outgoing, expiresAt: c.expiresAt,
+    sender: c.outgoing ? user.username : c.username, toUser: c.outgoing ? c.username : user.username,
+  })) : [];
   const nearbyAllowed = presence.visibility !== "off" &&
     (presence.features.messaging || (!canAdmin && presence.visibility === "all" && presence.features.everyone.messaging));
   const chatTeam = !canAdmin && presence.features.messaging ? team?.id : undefined;
+  const currentReaction = entityReaction?.entity.map === map ? entityReaction : null;
   const dance = isDanceEmote(presence.selfEmote?.emoji) ? presence.selfEmote : undefined;
   const lastCelebrated = useRef<SolveCelebration | null>(null);
   const celebration = solveCelebrations.current;
@@ -1722,7 +1731,7 @@ export default function Game() {
             </div>
             {scene && (
               <div className="view-mode" role="group" aria-label="Exploration view">
-                <button type="button" aria-pressed={!immersive} onClick={() => setImmersive(false)}>Classic 2D</button>
+                <button type="button" aria-pressed={!immersive} onClick={() => setImmersive(false)}><span className="hud-detail">Classic </span>2D</button>
                 <button type="button" aria-pressed={immersive} onClick={() => setImmersive(true)}>Third-person 3D</button>
               </div>
             )}
@@ -1733,7 +1742,8 @@ export default function Game() {
                 playerId={chosen.id}
                 dance={dance}
                 self={selfPlayer}
-                chatLinks={presence.chatLinks}
+                entityReaction={currentReaction}
+                chatLinks={privateLinks.length ? [...(presence.chatLinks ?? []), ...privateLinks] : presence.chatLinks}
                 teamEmojis={presence.teamEmojis}
                 emojiCombos={presence.emojiCombos}
                 onSelf={() => setReactionsOpen(true)}
@@ -1747,10 +1757,10 @@ export default function Game() {
                   setImmersive(false);
                   setNotice("3D requires WebGL 2. Switched back to Classic 2D.");
                 }}
-                onPlayer={(p) => setPlayerTile({
-                  map, x: p.x, y: p.y,
-                  players: presence.players.filter(o => o.x === p.x && o.y === p.y),
-                })}
+                onPlayer={p => {
+                  if (p.chatId && chatRef.current) chatRef.current.openPrivate({ chatId: p.chatId, username: p.username });
+                  else showPlayer(p);
+                }}
               />
             ) : <World
               hero={chosen}
@@ -1797,14 +1807,14 @@ export default function Game() {
             </div>
             <div className="map-actions">
               <button type="button" aria-haspopup="dialog" aria-keyshortcuts={showing3D ? "I" : undefined} onClick={() => setInventoryOpen(true)}>
-                <Backpack size={16} aria-hidden="true" /> Inventory{inventory.keys.length + inventory.incantations.length > 0 ? ` (${inventory.keys.length + inventory.incantations.length})` : ""}{showing3D && <kbd>I</kbd>}
+                <Backpack size={16} aria-hidden="true" /> <span className="hud-detail">Inventory{inventory.keys.length + inventory.incantations.length > 0 ? ` (${inventory.keys.length + inventory.incantations.length})` : ""}</span>{showing3D && <kbd>I</kbd>}
               </button>
               <button type="button" onClick={search} aria-keyshortcuts="Enter">
-                <Sparkles size={16} /> Search nearby <kbd>Enter</kbd>
+                <Sparkles size={16} /> <span className="hud-search-label">Search<span className="hud-detail"> nearby</span></span> <kbd>Enter</kbd>
               </button>
             </div>
             </div>
-            {showing3D ? <ExpeditionNotice text={notice} /> : <>
+            {showing3D ? <ExpeditionNotice text={notice} entityReaction={currentReaction} /> : <>
             <p className="presence-note" role="status">
               {presence.status ||
                 (presence.visibility === "off"
@@ -1852,7 +1862,7 @@ export default function Game() {
             )}
           </div>
           {inWorld && selfPlayer && (nearbyAllowed || chatTeam) &&
-            <NearbyChat key={JSON.stringify([user.username, chatTeam, config?.themeRevision,
+            <NearbyChat ref={chatRef} onDetails={showPlayer} key={JSON.stringify([user.username, chatTeam, config?.themeRevision,
               presence.visibility, presence.features.messaging, presence.features.everyone.messaging])}
               map={map} nearbyAllowed={nearbyAllowed} team={chatTeam} inbox={conversationInbox}
               onTeamSent={presence.refreshChat} say={presence.say} onTyping={presence.reportTyping}
@@ -1944,7 +1954,8 @@ export default function Game() {
           setEntityReaction({id:clientUuid(),entity:talkingTo,reaction,expiresAt:Date.now()+(reaction.matched?5000:2000)});
           if(reaction.matched){
             if(reaction.firstDiscovery || reaction.preview)playEventSound("npcEmojiUnlocked");
-            presence.sendEmote(reaction.emoji);
+            // 3D public emotes connect to every visible player. This one has a single target.
+            if (!showing3D) presence.sendEmote(reaction.emoji);
             setNotice(`${talkingTo.name}: ${reaction.response}`);
           }
           setTalkingTo(null);

@@ -3,12 +3,13 @@
 import { Crown, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import { TYPING_TTL_MS } from "@/lib/nearby-chat.mjs";
 import { placePlayerLabels } from "@/lib/player-labels.mjs";
-import { chatLinks, projectedChatPath } from "@/lib/chat-links.mjs";
+import { chatLinks, entityAnchor, projectedChatPath } from "@/lib/chat-links.mjs";
 import { isPlayerEmote } from "@/lib/player-emotes.mjs";
 import { PlayerEmoteBubble, type PlayerEmote } from "./player-emotes";
+import { EntityReactionAnimation, type ActiveEntityReaction } from "./entity-emoji-effects";
 import type { TeamEmojiEvent } from "./team-emoji-effects";
 import type { ChatDelivery, NearbyPlayer } from "./use-player-presence";
-import { useEffect, useState, type Ref } from "react";
+import { useEffect, useId, useState, type Ref } from "react";
 
 type Anchors = Map<string, { x: number; y: number; chestY: number; distance: number }>;
 
@@ -19,7 +20,7 @@ export function positionPlayerLabels(layer: HTMLDivElement | null, anchors: Anch
   const width = layer.clientWidth, height = layer.clientHeight;
   for (const route of layer.querySelectorAll<SVGGElement>(".chat-route")) {
     const { from, to, lane } = route.dataset;
-    const path = projectedChatPath(anchors.get(from!), anchors.get(to!), width, height, Number(lane));
+    const path = projectedChatPath(anchors.get(from!), anchors.get(to!), width, height, Number(lane), to?.startsWith("npc:"));
     route.style.visibility = path ? "visible" : "hidden";
     const line = route.querySelector("path")!;
     if (!path || line.getAttribute("d") === path) continue;
@@ -76,6 +77,8 @@ function TypingBubble({ username, heartbeat }: { username: string; heartbeat?: n
 type Route = { key: string; from: string; to: string; lane: number; emoji?: string; expiresAt: number };
 
 function ChatRoute({ route }: { route: Route }) {
+  const arrow = useId();
+  const toEntity = route.to.startsWith("npc:");
   const [expired, setExpired] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setExpired(true), Math.max(0, route.expiresAt - Date.now()));
@@ -84,12 +87,16 @@ function ChatRoute({ route }: { route: Route }) {
   if (expired) return null;
   return <g className={`chat-route ${route.from ? "incoming" : "outgoing"}`}
     data-from={route.from} data-to={route.to} data-lane={route.lane}>
-    <path />
+    {toEntity && <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <polygon points="0,0 10,5 0,10" fill="currentColor" />
+    </marker>}
+    <path markerEnd={toEntity ? `url(#${arrow})` : undefined} />
     <text textAnchor="middle" dominantBaseline="central">{route.emoji || "✉"}</text>
   </g>;
 }
 
-export function PlayerLabels({ ref, players, self, events, links = [], onPlayer }: {
+export function PlayerLabels({ ref, players, self, events, links = [], entityReaction, onPlayer }: {
+  entityReaction: ActiveEntityReaction | null;
   ref: Ref<HTMLDivElement>;
   players: NearbyPlayer[];
   self?: NearbyPlayer;
@@ -112,12 +119,20 @@ export function PlayerLabels({ ref, players, self, events, links = [], onPlayer 
       {emote && <PlayerEmoteBubble key={emote.expiresAt} username={player.username} emote={emote} />}
     </>;
   }
+  if (self && entityReaction?.reaction.matched)
+    messages.set(self.username, { emoji: entityReaction.reaction.emoji, expiresAt: entityReaction.expiresAt });
   const own = self && bubble(self);
-  const routes: Route[] = chatLinks(players, self, [...events, ...links]);
+  const routes: Route[] = chatLinks(players, self, [...events, ...links], entityReaction);
   return <div className="player-labels" ref={ref} role="group" aria-label="Players in view">
     {routes.length > 0 && <svg className="chat-routes" aria-hidden="true">
       {routes.map(route => <ChatRoute key={route.key} route={route} />)}
     </svg>}
+    {entityReaction && <div className="player-tag entity-response" key={entityReaction.id}
+      data-anchor={entityAnchor(entityReaction.entity.id)}>
+      <PlayerEmoteBubble username={entityReaction.entity.name}
+        emote={{ emoji: entityReaction.reaction.emoji, expiresAt: entityReaction.expiresAt }} />
+      <EntityReactionAnimation effect={entityReaction.reaction.effect} />
+    </div>}
     {own && <div className="player-tag" data-anchor="">{own}</div>}
     {players.map(player => {
       const admin = player.role === "admin";
@@ -130,8 +145,8 @@ export function PlayerLabels({ ref, players, self, events, links = [], onPlayer 
         {bubble(player)}
         <button type="button" data-username={player.username}
           className={`player-label ${kind}${player.crowned ? " leading" : ""}`}
-          aria-label={`View player ${detail}`} aria-haspopup="dialog"
-          title={detail} onClick={() => onPlayer(player)}>
+          aria-label={`${player.chatId ? "Private message" : "View player"} ${detail}`} aria-haspopup="dialog"
+          title={player.chatId ? `Private message · ${detail}` : detail} onClick={() => onPlayer(player)}>
           <Icon size={17} aria-hidden="true" />
           <span>
             <b>{player.username}</b>

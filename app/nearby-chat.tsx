@@ -1,16 +1,21 @@
 "use client";
 
-import { Send, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { LockKeyhole, UserRound, Send, X } from "lucide-react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { CHAT_RADIUS, SPEECH_LIMIT, TYPING_IDLE_MS, speechText } from "@/lib/nearby-chat.mjs";
 import type { NearbyPlayer } from "./use-player-presence";
 import type { PersonalMutes } from "./personal-mutes";
 import { ChatChannels, NearbyHistory, type Channel } from "./nearby-history";
-import type { ConversationInbox } from "./use-conversation-inbox";
+import { usePrivateChat } from "./use-private-chat";
+import type { Contact, ConversationInbox } from "./use-conversation-inbox";
 import { useTeamChat } from "./use-team-chat";
 import { PLAYER_EMOTES } from "@/lib/player-emotes.mjs";
 
-export function NearbyChat({ say, onTyping, players, self, mutes, map, nearbyAllowed, team, inbox, onTeamSent }: {
+export type ChatHandle = { openPrivate: (contact: Contact) => void };
+
+export function NearbyChat({ ref, onDetails, say, onTyping, players, self, mutes, map, nearbyAllowed, team, inbox, onTeamSent }: {
+  ref: Ref<ChatHandle>;
+  onDetails: (player: NearbyPlayer) => void;
   map: string;
   nearbyAllowed: boolean;
   team?: string;
@@ -25,21 +30,28 @@ export function NearbyChat({ say, onTyping, players, self, mutes, map, nearbyAll
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [channel, setChannel] = useState<Channel>(nearbyAllowed ? "nearby" : "team");
-  const [drafts, setDrafts] = useState({ nearby: "", team: "" });
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [peer, setPeer] = useState<Contact>();
+  const [reveal, setReveal] = useState(0);
+  const nearby = channel === "nearby";
+  const direct = channel === "private";
+  const privateChat = usePrivateChat(inbox, self.username, direct ? peer : undefined);
+  const player = players.find(p => peer && p.chatId === peer.chatId);
   const isTeam = channel === "team";
   const teamChat = useTeamChat(team, self.username, inbox, onTeamSent, isTeam);
-  const draft = drafts[channel];
-  const limit = isTeam ? 1000 : SPEECH_LIMIT;
-  const text = isTeam ? draft.trim() : speechText(draft);
-  const label = isTeam ? "Team" : "Nearby";
+  const draftKey = direct ? "dm-" + peer?.chatId : channel;
+  const draft = drafts[draftKey] ?? "";
+  const limit = nearby ? SPEECH_LIMIT : 1000;
+  const text = nearby ? speechText(draft) : draft.trim();
+  const label = direct ? "Private" : isTeam ? "Team" : "Nearby";
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
 
   const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function typing(active: boolean) {
     clearTimeout(idle.current);
-    onTyping(active && !isTeam);
-    if (active && !isTeam) idle.current = setTimeout(() => onTyping(false), TYPING_IDLE_MS);
+    onTyping(active && nearby);
+    if (active && nearby) idle.current = setTimeout(() => onTyping(false), TYPING_IDLE_MS);
   }
   useEffect(() => {
     const stop = () => {
@@ -53,23 +65,54 @@ export function NearbyChat({ say, onTyping, players, self, mutes, map, nearbyAll
     };
   }, [onTyping]);
 
-  function select(next: Channel) {
+  function select(next: Channel, contact?: Contact) {
     if (sending) return;
     typing(false);
+    if (next === "private") {
+      const recipient = contact ?? inbox.direct.find(c => c.unreadCount) ?? peer ?? inbox.direct[0];
+      if (!recipient) return;
+      setPeer(recipient);
+      setReveal(n => n + 1);
+    }
     setChannel(next);
     setError("");
     if (dialog.current?.open) input.current?.focus();
   }
   function change(value: string) {
-    setDrafts(previous => ({ ...previous, [channel]: value }));
+    setDrafts(previous => ({ ...previous, [draftKey]: value }));
     setError("");
     typing(!!speechText(value));
   }
-  const channels = { channel, select, nearbyAllowed, teamAllowed: !!team, disabled: sending };
+  const channels = { channel, select, nearbyAllowed, teamAllowed: !!team, disabled: sending,
+    privateAllowed: !!peer || inbox.direct.length > 0,
+    privateUnread: inbox.direct.reduce((sum, c) => sum + c.unreadCount, 0) };
+  const recipient = direct && peer && <div className="private-recipient">
+    <LockKeyhole size={14} /> Private
+    <select aria-label="Private conversation" value={peer.chatId} disabled={sending}
+      onChange={e => select("private", inbox.direct.find(c => c.chatId === e.target.value))}>
+      {!inbox.direct.some(c => c.chatId === peer.chatId) && <option value={peer.chatId}>@{peer.username}</option>}
+      {inbox.direct.map(c => <option key={c.chatId} value={c.chatId}>
+        @{c.username}{c.unreadCount ? ` (${c.unreadCount} new)` : ""}
+      </option>)}
+    </select>
+    {player && <button type="button" disabled={sending} aria-label={`View player ${player.username}`}
+      title="Player details, reactions and mute options" onClick={() => {
+        dialog.current?.close();
+        onDetails(player);
+      }}><UserRound size={16} /></button>}
+  </div>;
   function open() {
     dialog.current?.showModal();
     input.current?.focus();
   }
+  useImperativeHandle(ref, () => ({
+    openPrivate(contact) {
+      if (sending) return;
+      select("private", contact);
+      // Stay in the original click/tap gesture so mobile browsers can open the keyboard.
+      open();
+    },
+  }));
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.key.toLowerCase() !== "t" || event.defaultPrevented || event.repeat || event.isComposing ||
@@ -85,12 +128,13 @@ export function NearbyChat({ say, onTyping, players, self, mutes, map, nearbyAll
 
   return <>
     <NearbyHistory key={map} players={players} self={self} mutes={mutes} open={open}
-      channels={channels} teamChat={teamChat} />
+      channels={channels} teamChat={teamChat} privateChat={privateChat}
+      recipient={recipient} reveal={reveal} />
     <dialog className="nearby-composer" ref={dialog} aria-label={`${label} chat`}
       onClose={() => {
         typing(false);
         setError("");
-        setDrafts({ nearby: "", team: "" });
+        setDrafts({});
         document.querySelector<HTMLCanvasElement>(".immersive-map canvas")?.focus({ preventScroll: true });
       }}>
       <form onSubmit={async event => {
@@ -99,7 +143,7 @@ export function NearbyChat({ say, onTyping, players, self, mutes, map, nearbyAll
         typing(false);
         setSending(true);
         setError("");
-        const problem = isTeam ? await teamChat.send(text) : await say(text);
+        const problem = direct ? await privateChat.send(text) : isTeam ? await teamChat.send(text) : await say(text);
         setSending(false);
         if (problem) {
           setError(problem);
@@ -108,14 +152,14 @@ export function NearbyChat({ say, onTyping, players, self, mutes, map, nearbyAll
       }}>
         <div className="nearby-heading">
           <ChatChannels {...channels} />
-          <span>{isTeam ? "Team only · All rooms" : `Within ${CHAT_RADIUS} squares`}</span>
+          {direct ? recipient : <span>{isTeam ? "Team only · All rooms" : `Within ${CHAT_RADIUS} squares`}</span>}
           <button type="button" onClick={() => dialog.current?.close()} aria-label={`Close ${channel} chat`} title="Close (Esc)">
             <X size={18} />
           </button>
         </div>
         <div className="nearby-entry">
-          <input ref={input} aria-label={isTeam ? "Message your team" : "Message nearby players"}
-            placeholder={isTeam ? "Message your team…" : "Say something nearby…"}
+          <input ref={input} aria-label={direct ? `Private message to ${peer?.username}` : isTeam ? "Message your team" : "Message nearby players"}
+            placeholder={direct ? `Message @${peer?.username} privately…` : isTeam ? "Message your team…" : "Say something nearby…"}
             maxLength={limit} autoComplete="off" enterKeyHint="send" dir="auto"
             readOnly={sending} value={draft} onBlur={() => typing(false)}
             onChange={event => change(event.target.value)} />

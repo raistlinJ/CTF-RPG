@@ -75,6 +75,15 @@ CREATE INDEX IF NOT EXISTS idx_player_presence_map_revision_updated ON player_pr
 CREATE TABLE IF NOT EXISTS player_speech ( user TEXT PRIMARY KEY REFERENCES player_presence(user) ON DELETE CASCADE, map TEXT NOT NULL, theme_revision INTEGER NOT NULL, text TEXT NOT NULL, audience TEXT NOT NULL, created_at INTEGER NOT NULL );
 CREATE TABLE IF NOT EXISTS player_emotes(user TEXT PRIMARY KEY REFERENCES player_presence(user) ON DELETE CASCADE,emoji TEXT NOT NULL,expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS team_social_settings(id TEXT PRIMARY KEY,names INTEGER NOT NULL,scores INTEGER NOT NULL,messaging INTEGER NOT NULL,everyone_names INTEGER,everyone_scores INTEGER,everyone_messaging INTEGER,revision INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS private_messages (
+  id TEXT PRIMARY KEY,
+  sender_user TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  recipient_user TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_private_sender ON private_messages(sender_user,created_at);
+CREATE INDEX IF NOT EXISTS idx_private_recipient ON private_messages(recipient_user,created_at);
 CREATE TABLE IF NOT EXISTS team_messages(id TEXT PRIMARY KEY,sender_user TEXT REFERENCES students(id),sender_team TEXT REFERENCES teams(id) ON DELETE CASCADE,recipient_team TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,sender TEXT NOT NULL,text TEXT NOT NULL,created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_team_messages_recipient_created ON team_messages(recipient_team,created_at);
 CREATE INDEX IF NOT EXISTS idx_team_messages_sender_team_created ON team_messages(sender_team,created_at);

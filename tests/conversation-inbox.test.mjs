@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { createApi } from "../server/api.mjs";
 import { createSQLiteAdapter, initializeSchema } from "../server/sqlite.mjs";
@@ -124,4 +125,91 @@ test("conversation reads persist per account and team, stay monotonic, and toler
   const blocked = { getItem() { throw Error(); }, setItem() { throw Error(); } };
   assert.deepEqual(loadConversationReads(blocked, "alice", "alpha"), { baseline: 0, through: {} });
   assert.doesNotThrow(() => saveConversationReads(blocked, "alice", "alpha", reads));
+});
+
+async function privateFixture(t) {
+  const s = await fixture();
+  t.after(() => s.sqlite.close());
+  const { teacher, alice, annika, bobby } = s.clients;
+  await teacher("/api/admin/presence", { visibility: "all", revision: 0 });
+  const here = { map: "town", x: 18, y: 20, themeRevision: 0, playerLabels: true, nearbyChat: true };
+  for (const player of [alice, annika, bobby]) assert.equal((await player("/api/presence", here)).status, 200);
+  const id = username => s.sqlite.prepare("SELECT id FROM students WHERE username=?").get(username).id;
+  const message = (username, text) => ({ username, chatId: id(username), id: crypto.randomUUID(), text });
+  const thread = async (player, username) => (await player("/api/private-messages?with=" + id(username))).data.messages;
+  const contacts = async player => (await player("/api/chat-conversations?private=1")).data.direct;
+  return { ...s, here, id, message, thread, contacts };
+}
+
+test("3D private threads are limited to the exact two accounts, even on shared teams and tiles", async t => {
+  const { clients, client, id, here, message, contacts, thread, inbox, sqlite } = await privateFixture(t);
+  const { alice, annika, bobby, carol, teacher } = clients;
+  const path = "/api/private-messages";
+  const roster = (await alice("/api/presence", here)).data.players;
+  assert.equal(roster.find(p => p.username === "bobby").chatId, id("bobby"));
+  const first = message("bobby", "only for Bob");
+  assert.equal((await client()(path, first)).status, 401);
+  assert.equal((await alice(path, message("carol", "not in room"))).status, 409);
+  assert.equal((await alice(path, message("alice", "self"))).status, 400);
+  assert.equal((await alice(path, { ...first, username: "annika" })).status, 403);
+  assert.equal((await alice(path, first)).status, 200);
+  assert.equal((await alice(path, first)).status, 200);
+  assert.equal((await alice(path, { ...first, text: "reused" })).status, 409);
+  assert.equal((await thread(bobby, "alice")).length, 1);
+  assert.equal((await contacts(alice))[0].unreadCount, 0);
+  assert.equal((await contacts(bobby))[0].unreadCount, 1);
+  for (const other of [annika, carol, teacher]) {
+    assert.deepEqual(await thread(other, "alice"), []);
+    assert.deepEqual(await thread(other, "bobby"), []);
+    assert.deepEqual(await contacts(other), []);
+  }
+  assert.deepEqual((await inbox(bobby)).conversations, []);
+  assert.ok(!JSON.stringify((await teacher("/api/admin/chats")).data).includes(first.text));
+  assert.ok(!JSON.stringify((await annika("/api/presence", here)).data).includes(first.text));
+  const read = readConversation({ baseline: 0, through: {} }, "dm-" + id("alice"), (await contacts(bobby))[0].latestAt);
+  assert.equal((await bobby("/api/chat-conversations?private=1&read=" + encodeURIComponent(JSON.stringify(read)))).data.direct[0].unreadCount, 0);
+  assert.equal((await annika(path, message("alice", "same team"))).status, 200);
+  sqlite.exec("DELETE FROM player_presence");
+  assert.equal((await bobby(path, message("alice", "reply from another room"))).status, 200);
+  assert.deepEqual((await thread(alice, "bobby")).map(m => m.text), [first.text, "reply from another room"]);
+  assert.deepEqual((await thread(alice, "annika")).map(m => m.text), ["same team"]);
+  assert.equal((await contacts(alice)).length, 2);
+});
+
+test("3D direct messages honor mutes, clears, messaging policy, and rate limits", async t => {
+  const { clients, message, contacts, thread, sqlite } = await privateFixture(t);
+  const { alice, bobby, teacher } = clients;
+  const send = () => bobby("/api/private-messages", message("alice", "private"));
+  for (let i = 0; i < 5; i++) assert.equal((await send()).status, 200);
+  assert.equal((await send()).status, 429);
+  await alice("/api/chat-mutes", { action: "set", username: "bobby", muted: true, revision: 0 });
+  assert.deepEqual(await contacts(alice), []);
+  assert.deepEqual(await thread(alice, "bobby"), []);
+  await alice("/api/chat-mutes", { action: "set", username: "bobby", muted: false, revision: 1 });
+  assert.equal((await contacts(alice))[0].unreadCount, 5);
+  await alice("/api/chat-history", { action: "clear-all" });
+  assert.deepEqual(await contacts(alice), []);
+  assert.deepEqual(await thread(alice, "bobby"), []);
+  assert.equal((await thread(bobby, "alice")).length, 5);
+  sqlite.exec("UPDATE students SET muted=1 WHERE username='alice'");
+  assert.equal((await alice("/api/private-messages", message("bobby", "blocked"))).status, 403);
+  sqlite.exec("UPDATE students SET muted=0 WHERE username='alice'; UPDATE teams SET muted=1 WHERE name='Alpha'");
+  assert.equal((await alice("/api/private-messages", message("bobby", "blocked"))).status, 403);
+  sqlite.exec("UPDATE teams SET muted=0 WHERE name='Alpha'");
+  const settings = (await teacher("/api/admin/team-social")).data;
+  await teacher("/api/admin/team-social", { ...settings, everyone: { ...settings.everyone, messaging: false } });
+  assert.deepEqual(await contacts(bobby), []);
+  assert.equal((await send()).status, 403);
+  assert.equal((await alice("/api/private-messages", message("annika", "internal"))).status, 200);
+});
+
+test("existing hosted and self-hosted databases can add private chat without losing messages", async t => {
+  const { sqlite, clients: { alice }, message, thread } = await privateFixture(t);
+  sqlite.exec("DROP TABLE private_messages");
+  const migration = readFileSync("drizzle/0040_private_messages.sql", "utf8");
+  sqlite.exec(migration);
+  assert.equal((await alice("/api/private-messages", message("bobby", "saved"))).status, 200);
+  sqlite.exec(migration);
+  initializeSchema(sqlite);
+  assert.equal((await thread(alice, "bobby"))[0].text, "saved");
 });

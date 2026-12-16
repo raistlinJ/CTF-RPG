@@ -197,6 +197,16 @@ export const teamSocialSettings = sqliteTable("team_social_settings", {
   messaging: integer("messaging").notNull(),
   revision: integer("revision").notNull(),
 });
+export const privateMessages = sqliteTable("private_messages", {
+  id: text("id").primaryKey(),
+  senderUser: text("sender_user").notNull().references(() => students.id, { onDelete: "cascade" }),
+  recipientUser: text("recipient_user").notNull().references(() => students.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  createdAt: integer("created_at").notNull(),
+}, (t) => [
+  index("idx_private_sender").on(t.senderUser, t.createdAt),
+  index("idx_private_recipient").on(t.recipientUser, t.createdAt),
+]);
 export const teamMessages = sqliteTable(
   "team_messages",
   {

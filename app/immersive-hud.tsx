@@ -4,6 +4,7 @@ import { BookOpen, Crown, Flag, Maximize, Minimize, Smile, Trophy, UsersRound } 
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PLAYER_EMOTES } from "@/lib/player-emotes.mjs";
+import type { ActiveEntityReaction } from "./entity-emoji-effects";
 import { PlayerEmotePicker } from "./player-emotes";
 import "./immersive-hud.css";
 
@@ -83,12 +84,12 @@ export function ExpeditionPanel({ immersive, children, personalScore, teamScore,
     <DialogTrigger className="hud-profile" aria-label="Open expedition journal" aria-describedby="hud-points hud-solved" title="Expedition journal">
       <BookOpen className="hud-book" size={21}/>
       <span><b>@{username}</b><small>{team || "Administrator"}</small></span>
-      {crowned && <span className="hud-leader"><Crown size={14} aria-hidden="true" /> Leading team</span>}
+      {crowned && <span className="hud-leader"><Crown size={14} aria-hidden="true" /><span className="hud-detail">Leading team</span></span>}
       <span className="hud-stats" id="hud-points">
-        <b title="Points from challenges you solved"><Trophy size={14}/> You <span>{personalScore?.toLocaleString() ?? "…"} pts</span></b>
+        <b title="Points from challenges you solved"><Trophy size={14}/><span className="hud-detail">You</span> <span>{personalScore?.toLocaleString() ?? "…"}<span className="hud-detail"> pts</span></span></b>
         {teamScore !== undefined && (
           <b className="hud-team-score" title="Team total including bonuses and hint costs">
-            <UsersRound size={14}/> Team <span>{teamScore.toLocaleString()} pts</span>
+            <UsersRound size={14}/><span className="hud-detail">Team</span> <span>{teamScore.toLocaleString()}<span className="hud-detail"> pts</span></span>
           </b>
         )}
       </span>
@@ -103,6 +104,7 @@ export function ExpeditionPanel({ immersive, children, personalScore, teamScore,
         document.querySelector<HTMLCanvasElement>(".immersive-map canvas")?.focus();
       }}>
         <DialogTitle>{complete ? "Expedition complete" : "Expedition journal"}</DialogTitle>
+        {team && <p>{team} · {teamScore?.toLocaleString() ?? "…"} team points</p>}
         {crowned && <p>Your team is leading.</p>}
         <p>{notice}</p>
         <p>Move with WASD or the arrow keys. Hold Shift to run. The highlighted square shows where you can interact. Drag to look around and scroll to zoom. Press Enter to search, I for inventory, M for messages or B to dance. Press R or click your character to react. Select another player to interact.</p>
@@ -111,7 +113,7 @@ export function ExpeditionPanel({ immersive, children, personalScore, teamScore,
   </Dialog>;
 }
 
-export function ExpeditionNotice({ text }: { text: string }) {
+export function ExpeditionNotice({ text, entityReaction }: { text: string; entityReaction: ActiveEntityReaction | null }) {
   const [visible, setVisible] = useState(false);
   const previous = useRef(text);
   useEffect(() => {
@@ -121,5 +123,12 @@ export function ExpeditionNotice({ text }: { text: string }) {
     const timer = setTimeout(() => setVisible(false), 4800);
     return () => clearTimeout(timer);
   }, [text]);
+  if (entityReaction?.reaction.matched) {
+    const { entity, reaction } = entityReaction;
+    return <p key={entityReaction.id} className="hud-notice entity-reply" role="status">
+      {reaction.firstDiscovery ? <strong>✦ Secret discovered!</strong> : reaction.repeated && <strong>Already discovered</strong>}
+      {entity.name}: {reaction.response}
+    </p>;
+  }
   return visible ? <p className="hud-notice" role="status">{text}</p> : null;
 }

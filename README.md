@@ -8,6 +8,10 @@ A playable overhead winter RPG for students. Choose a superhero-inspired Web Ran
 
 [CTF-RPG Studio](studio/README.md) converts a game export into an editable 3D world. Run `docker compose -f compose.studio.yaml up --build` and open [Studio on localhost](http://127.0.0.1:4176). You can try the sample, generate scenery offline or connect an optional model endpoint. Import the enhanced ZIP into this version of CTF-RPG to enable the third-person view alongside classic 2D.
 
+In multiplayer 3D, click or tap another character or their floating username, type a private message, and press **Enter**. The **DM** tab in the bottom-left chat shows unread counts and a conversation picker. Use **T** to reply in the selected channel or the player icon to open the player card. After your first exchange you can keep chatting across rooms, subject to player visibility, messaging settings and mutes.
+
+Only the participants can retrieve a private conversation through the game. The server stores messages in its database and displays the latest 50 per thread. Game exports and in-game backup files omit private messages. Restoring a game backup replaces the accounts and clears these threads.
+
 ## Run on your own server
 
 Use the standalone Node/SQLite option described in [SELF_HOSTING.md](SELF_HOSTING.md). Copy `.env.sample` to the root `.env`, choose `ADMIN_USERNAME` and `ADMIN_PASSWORD`, then run `npm ci`, `npm run build:selfhost`, and `npm run start:selfhost`. Manage accounts, appearances, maps and MIDI audio through the admin UI. `content/game.yaml` is no longer used.

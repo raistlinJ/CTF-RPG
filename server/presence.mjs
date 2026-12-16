@@ -263,6 +263,7 @@ export async function handlePresence(
     const cfg = config.accounts.users.find((a) => a.username === r.username);
     return {
       ...position(r),
+      ...(labels && teamPolicy(social.teamFeatures, internal(r)).messaging ? { chatId: r.user } : {}),
       role:
         (r.managed ? r.role : cfg?.role) === "admin" ? "admin" : "student",
       hero: r.managed ? r.hero : cfg?.hero || r.hero,

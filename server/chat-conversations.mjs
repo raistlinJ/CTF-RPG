@@ -1,3 +1,4 @@
+import { privateInbox } from "./private-messages.mjs";
 import { chatClearedThrough } from "./chat-history.mjs";
 import { personalMuteContext } from "./personal-mutes.mjs";
 import { teamFeatures, teamLabel } from "./team-social.mjs";
@@ -71,5 +72,7 @@ export async function handleChatConversations(req, { db, config, user, platformA
     preview: { id: row.id, text: row.text, sender: row.sender, mine: !!row.mine },
     isYourTeam: row.conversation === own,
   }));
-  return reply({ conversations, unreadCount: conversations.reduce((sum, row) => sum + row.unreadCount, 0), scope: admin ? "admin" : own });
+  const direct = new URL(req.url).searchParams.get("private") === "1"
+    ? await privateInbox(db, config, { viewer, admin, own, features, cleared, reads }) : undefined;
+  return reply({ conversations, direct, unreadCount: conversations.reduce((sum, row) => sum + row.unreadCount, 0), scope: admin ? "admin" : own });
 }

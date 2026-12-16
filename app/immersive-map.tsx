@@ -7,6 +7,7 @@ import type { ChatDelivery, NearbyPlayer } from "./use-player-presence";
 import { TeamEmojiNotices, type TeamEmojiEvent } from "./team-emoji-effects";
 import type { EmojiComboEffect } from "./emoji-combo-effects";
 import type { useFreeMovement } from "./use-free-movement";
+import type { ActiveEntityReaction } from "./entity-emoji-effects";
 import type { EntitySummary } from "@/lib/non-player-entities";
 
 export type ScenePlan = {
@@ -37,6 +38,7 @@ type Props = {
     iconSize?: number;
   }[];
   entities: EntitySummary[];
+  entityReaction: ActiveEntityReaction | null;
   solved: string[];
   movement: ReturnType<typeof useFreeMovement>;
   onPlayer: (p: NearbyPlayer) => void;
@@ -102,7 +104,7 @@ export default function ImmersiveMap(props: Props) {
           onError: () => latest.current.onError(),
         });
         runtime.current = renderer;
-        renderer.player(latest.current.pos, latest.current.players, latest.current.dance);
+        renderer.player(latest.current.pos, latest.current.players, latest.current.dance, latest.current.entityReaction?.entity.id);
       })
       .catch(() => {
         if (live) latest.current.onError();
@@ -115,8 +117,8 @@ export default function ImmersiveMap(props: Props) {
     };
   }, [scene, layout]);
   useLayoutEffect(() => {
-    runtime.current?.player(pos, players, dance);
-  }, [pos, players, dance, props.self?.emote, props.self?.speech, props.self?.typingAt, props.teamEmojis, props.chatLinks]);
+    runtime.current?.player(pos, players, dance, props.entityReaction?.entity.id);
+  }, [pos, players, dance, props.entityReaction, props.self?.emote, props.self?.speech, props.self?.typingAt, props.teamEmojis, props.chatLinks]);
   return (
     <div className="world immersive-map">
       <canvas
@@ -124,7 +126,8 @@ export default function ImmersiveMap(props: Props) {
         tabIndex={0}
         aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD, hold Shift to run, press R to react, T to chat and Enter to search."
       />
-      <PlayerLabels ref={labels} players={players} self={props.self} events={props.teamEmojis} links={props.chatLinks} onPlayer={props.onPlayer} />
+      <PlayerLabels ref={labels} players={players} self={props.self} events={props.teamEmojis} links={props.chatLinks}
+        entityReaction={props.entityReaction} onPlayer={props.onPlayer} />
       <TeamEmojiNotices events={props.teamEmojis} combos={props.emojiCombos} />
       <CameraCompass
         ref={compass}

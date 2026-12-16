@@ -13,10 +13,10 @@ export type ChallengeSolve = { id: string; map: string; x: number; y: number; co
 export type SolveShine = ChallengeSolve & { key: string };
 type TimedSpeech = { id: number; text: string; remainingMs: number };
 type PlayerSpeech = { id: number; text: string; expiresAt: number; targets?: string[] };
-export type ChatDelivery = {
-  id: string; sender: string; outgoing: boolean; toTeam: { id: string };
-  toUser?: string; emoji?: string; expiresAt: number;
-};
+type Delivery = {
+  id: string; sender: string; outgoing: boolean; emoji?: string;
+} & ({ toUser: string; toTeam?: never } | { toUser?: string; toTeam: { id: string } });
+export type ChatDelivery = Delivery & { expiresAt: number };
 type TimedEmote = { emoji: string; remainingMs: number };
 type SelfPresence = {
   teammate: boolean;
@@ -25,6 +25,7 @@ type SelfPresence = {
   teamScore?: number;
 };
 export type NearbyPlayer = {
+  chatId?: string;
   username: string;
   hero: string;
   role: "admin" | "student";
@@ -212,7 +213,7 @@ export function usePlayerPresence(
         gameRevision: string;
         challengeSolves: ChallengeSolve[];
         players: (Omit<NearbyPlayer, "emote" | "speech"> & { emote?: TimedEmote; speech?: TimedSpeech })[];
-        chatLinks?: (Omit<ChatDelivery, "expiresAt"> & { remainingMs: number })[];
+        chatLinks?: (Delivery & { remainingMs: number })[];
         teamEmojis?: (Omit<TeamEmojiEvent, "expiresAt"> & { remainingMs: number })[];
         emojiCombos?: (Omit<EmojiComboEffect, "expiresAt"> & { remainingMs: number })[];
         visibility: string;

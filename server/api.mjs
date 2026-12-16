@@ -38,6 +38,7 @@ import {
 import { handleTeamSocial } from "./team-social.mjs";
 import { handlePersonalMutes } from "./personal-mutes.mjs";
 import { handleChatHistory, handleAdminChats } from "./chat-history.mjs";
+import { handlePrivateMessages } from "./private-messages.mjs";
 import { handleChatConversations } from "./chat-conversations.mjs";
 import { handlePresence } from "./presence.mjs";
 import { handleAdminWarp } from "./admin-warp.mjs";
@@ -316,6 +317,7 @@ function createRequestApi({
     if (["/api/team-social", "/api/admin/team-social"].includes(path))
       return handleTeamSocial(req, { db, config, user, platformAdmin });
     if (path === "/api/chat-history") return handleChatHistory(req,{db,user});
+    if (path === "/api/private-messages") return handlePrivateMessages(req, { db, config, user, platformAdmin, themeRevision });
     if (path === "/api/chat-conversations") return handleChatConversations(req, { db, config, user, platformAdmin });
     if (path === "/api/admin/chats") return handleAdminChats(req,{db,user,platformAdmin});
     if (path === "/api/chat-mutes") return handlePersonalMutes(req,{db,config,user});
