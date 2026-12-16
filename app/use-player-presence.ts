@@ -3,13 +3,14 @@ import { startPolling } from "@/lib/adaptive-poll.mjs";
 import type { TeamFeatures } from "./team-panel";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { emptyMessageInbox, receiveMessages, readMessages } from "@/lib/message-inbox.mjs";
-import { DANCE_EMOTE, EMOTE_DURATION_MS, isDanceEmote, isPlayerEmote, isPresenceEmote } from "@/lib/player-emotes.mjs";
+import { DANCE_EMOTE, EMOTE_DURATION_MS, isPlayerEmote, isPresenceEmote, presenceEmote } from "@/lib/player-emotes.mjs";
 import { EMOJI_COMBO_DURATION_MS, EMOJI_COMBO_WINDOW_MS } from "@/lib/emoji-combos.mjs";
 import type { EmojiComboEffect } from "./emoji-combo-effects";
 import type { PlayerEmote } from "./player-emotes";
 import type { SentTeamEmoji, TeamEmojiEvent } from "./team-emoji-effects";
 export type ChallengeSolve = { id: string; map: string; x: number; y: number; count: number };
 export type SolveShine = ChallengeSolve & { key: string };
+type TimedEmote = { emoji: string; remainingMs: number };
 type SelfPresence = {
   teammate: boolean;
   crowned: boolean;
@@ -162,11 +163,13 @@ export function usePlayerPresence(
         signal,
       });
       const d = (await r.json()) as {
-        positions?: (Pick<NearbyPlayer, "username" | "x" | "y" | "offsetX" | "offsetY"> & { danceMs?: number; danceEmoji?: string })[];
+        positions?: (Pick<NearbyPlayer, "username" | "x" | "y" | "offsetX" | "offsetY"> & {
+          danceMs?: number; danceEmoji?: string; emote?: TimedEmote;
+        })[];
         themeRevision?: number;
         gameRevision: string;
         challengeSolves: ChallengeSolve[];
-        players: (Omit<NearbyPlayer, "emote"> & { emote?: { emoji: string; remainingMs: number } })[];
+        players: (Omit<NearbyPlayer, "emote"> & { emote?: TimedEmote })[];
         teamEmojis?: (Omit<TeamEmojiEvent, "expiresAt"> & { remainingMs: number })[];
         emojiCombos?: (Omit<EmojiComboEffect, "expiresAt"> & { remainingMs: number })[];
         visibility: string;
@@ -183,6 +186,7 @@ export function usePlayerPresence(
       if (pendingEmote.current === emote) pendingEmote.current = null;
       if (live && !signal.aborted && !document.hidden && current.current.map === sent.map) {
         reconnecting = false;
+        const receivedAt = Date.now();
         if (d.positions) {
           // Never invent metadata for newcomers. Remove departed players immediately
           // and request a full roster when someone joins.
@@ -191,18 +195,12 @@ export function usePlayerPresence(
           const updated = roster.flatMap(p => {
             const target = positions.get(p.username);
             if (!target) return [];
-            const { danceMs, danceEmoji = DANCE_EMOTE, ...location } = target;
-            // Match an ongoing dance by its deadline, so polling doesn't restart it.
-            let emote = p.emote;
-            if (danceMs) {
-              const expiresAt = Date.now() + Math.min(danceMs, EMOTE_DURATION_MS);
-              // Check shared progress promptly when a teammate starts spinning.
-              // A manual dance alone never creates a solve celebration.
-              if (p.teammate && danceEmoji === DANCE_EMOTE && emote?.emoji !== DANCE_EMOTE)
-                checkProgress = true;
-              if (emote?.emoji !== danceEmoji || Math.abs(emote.expiresAt - expiresAt) > 150)
-                emote = { emoji: danceEmoji, expiresAt };
-            } else if (isDanceEmote(emote?.emoji)) emote = undefined;
+            const { danceMs, danceEmoji = DANCE_EMOTE, emote: reaction, ...location } = target;
+            const emote = presenceEmote(p.emote,
+              danceMs ? { emoji: danceEmoji, remainingMs: danceMs } : reaction, receivedAt);
+            // A nearby spin may signal a new shared solve.
+            if (p.teammate && emote?.emoji === DANCE_EMOTE && p.emote?.emoji !== DANCE_EMOTE)
+              checkProgress = true;
             if (emote === p.emote && p.x === target.x && p.y === target.y &&
                 p.offsetX === target.offsetX && p.offsetY === target.offsetY) return [p];
             moved = true;
@@ -228,7 +226,6 @@ export function usePlayerPresence(
           clearTimeout(shineTimer);
           shineTimer = setTimeout(() => { if (live) setSolveShines([]); }, 3000);
         }
-        const receivedAt = Date.now();
         for (const [id, expiry] of seenTeamEmojis.current) {
           if (expiry <= receivedAt) seenTeamEmojis.current.delete(id);
         }
@@ -243,9 +240,10 @@ export function usePlayerPresence(
         });
         if (freshEmojis.length || freshCombos.length) setTeamEmojiState(previous => ({ username, events: [...(previous.username === username ? previous.events : []), ...freshEmojis], combos: [...(previous.username === username ? previous.combos : []), ...freshCombos] }));
         for (const combo of freshCombos) comboListener.current?.(combo.kind);
+        const prior = new Map(roster.map(player => [player.username, player.emote]));
         roster = d.players.map(player => ({
           ...player,
-          emote: player.emote ? { emoji: player.emote.emoji, expiresAt: receivedAt + Math.min(EMOTE_DURATION_MS, player.emote.remainingMs) } : undefined,
+          emote: presenceEmote(prior.get(player.username), player.emote, receivedAt),
         }));
         setSnapshot({ map: sent.map, players: roster });
         setVisibility(d.visibility);

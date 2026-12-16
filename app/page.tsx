@@ -8,7 +8,7 @@ import { useFreeMovement } from "./use-free-movement";
 import { useHeldMovement } from "./use-held-movement";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import TeamPanel from "./team-panel";
-import { ExpeditionNotice, ExpeditionPanel, FullscreenToggle } from "./immersive-hud";
+import { ExpeditionNotice, ExpeditionPanel, FullscreenToggle, ReactionPicker } from "./immersive-hud";
 import ImmersiveMap, { type ScenePlan } from "./immersive-map";
 import { useConversationInbox } from "./use-conversation-inbox";
 import AdminWarp from "./admin-warp";
@@ -822,6 +822,7 @@ export default function Game() {
     })();
   }
   const [scoreboardOpen, setScoreboardOpen] = useState(false);
+  const [reactionsOpen, setReactionsOpen] = useState(false);
   const [team, setTeam] = useState<Team | null>(null);
   const [playerTile, setPlayerTile] = useState<{
     map: string;
@@ -1203,6 +1204,11 @@ export default function Game() {
         e.preventDefault();
         sendEmote(DANCE_EMOTE);
       }
+      if (inWorld && e.key.toLowerCase() === "r" && !e.repeat && !e.isComposing &&
+          !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setReactionsOpen(true);
+      }
       if (inWorld && e.key.toLowerCase() === "i" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         setInventoryOpen(true);
@@ -1426,6 +1432,8 @@ export default function Game() {
           </span>
         </a>
         <div className="header-right">
+          {inWorld && <ReactionPicker open={reactionsOpen} setOpen={setReactionsOpen}
+            onSelect={sendEmote} selected={presence.selfEmote?.emoji} />}
           {inWorld && <button type="button" className="hud-dance" aria-label="Dance" aria-keyshortcuts="B"
             title={dance ? "Dancing!" : "Dance (B)"} disabled={!!dance}
             onClick={() => {
@@ -1717,6 +1725,10 @@ export default function Game() {
                 designs={designs}
                 playerId={chosen.id}
                 dance={dance}
+                self={selfPlayer}
+                teamEmojis={presence.teamEmojis}
+                emojiCombos={presence.emojiCombos}
+                onSelf={() => setReactionsOpen(true)}
                 pos={pos}
                 players={presence.players}
                 challenges={challenges}

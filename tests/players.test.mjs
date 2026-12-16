@@ -8,7 +8,7 @@ import { createApi } from "../server/api.mjs";
 import { createSQLiteAdapter, initializeSchema } from "../server/sqlite.mjs";
 import { createSnapshot, validateSnapshot } from "../server/backup.mjs";
 import { defaultWorld } from "../lib/world-data.mjs";
-import { CHEER_EMOTE, DANCE_EMOTE, DISCO_EMOTE, EMOTE_DURATION_MS, PLAYER_EMOTES } from "../lib/player-emotes.mjs";
+import { CHEER_EMOTE, DANCE_EMOTE, DISCO_EMOTE, EMOTE_DURATION_MS, PLAYER_EMOTES, presenceEmote } from "../lib/player-emotes.mjs";
 function setup() {
   const sqlite = new DatabaseSync(":memory:");
   initializeSchema(sqlite);
@@ -152,6 +152,16 @@ test("warp remains available when player visibility is off, with unavailable cou
     assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM player_presence").get().n, 0);
   } finally { sqlite.close(); }
 });
+test("repeated motion and roster snapshots preserve a reaction until replaced or expired", () => {
+  const wave = presenceEmote(undefined, { emoji: "👋", remainingMs: 5000 }, 100);
+  assert.deepEqual(wave, { emoji: "👋", expiresAt: 5100 });
+  assert.equal(presenceEmote(wave, { emoji: "👋", remainingMs: 3890 }, 1200), wave);
+  assert.equal(presenceEmote(wave, { emoji: "👋", remainingMs: 5000 }, 1300).expiresAt, 6300);
+  assert.deepEqual(presenceEmote(wave, { emoji: "😮", remainingMs: 4990 }, 1500), { emoji: "😮", expiresAt: 6490 });
+  assert.equal(presenceEmote(wave, { emoji: "👋", remainingMs: 0 }, 5100), undefined);
+  assert.equal(presenceEmote(wave, undefined, 5200), undefined);
+});
+
 test("player reactions are shared with visible players, expire after five seconds without poll renewal, and are removed on leave", async t => {
   const { sqlite, client } = setup();
   try {
@@ -169,19 +179,19 @@ test("player reactions are shared with visible players, expire after five second
     const dance = await alice("/api/presence", { ...position, emote: DANCE_EMOTE });
     assert.equal(dance.status, 200);
     const motion = { ...position, motionOnly: true };
-    const visibleDance = async client => (await client("/api/presence", motion)).data.positions.find(p => p.username === "alice");
-    assert.equal((await visibleDance(mate)).danceMs, EMOTE_DURATION_MS);
-    assert.equal(await visibleDance(outsider), undefined);
+    const visiblePosition = async client => (await client("/api/presence", motion)).data.positions.find(p => p.username === "alice");
+    assert.equal((await visiblePosition(mate)).danceMs, EMOTE_DURATION_MS);
+    assert.equal(await visiblePosition(outsider), undefined);
     now += 1200;
     const dancer = (await mate("/api/presence", position)).data.players.find(p => p.username === "alice");
     assert.deepEqual(dancer.emote, { emoji: DANCE_EMOTE, remainingMs: EMOTE_DURATION_MS - 1200 });
     now += EMOTE_DURATION_MS;
-    assert.equal((await visibleDance(mate)).danceMs, undefined);
+    assert.equal((await visiblePosition(mate)).danceMs, undefined);
     for (const emote of [CHEER_EMOTE, DISCO_EMOTE]) {
       await alice("/api/presence", { ...position, emote });
-      const fast = await visibleDance(mate);
+      const fast = await visiblePosition(mate);
       assert.equal(fast.danceEmoji, emote);
-      assert.equal(await visibleDance(outsider), undefined);
+      assert.equal(await visiblePosition(outsider), undefined);
       const full = (await mate("/api/presence", position)).data.players.find(p => p.username === "alice");
       assert.deepEqual(full.emote, { emoji: emote, remainingMs: fast.danceMs });
     }
@@ -190,6 +200,8 @@ test("player reactions are shared with visible players, expire after five second
       assert.equal(sent.status, 200);
       const seen = (await mate("/api/presence", position)).data.players.find(p => p.username === "alice");
       assert.deepEqual(seen.emote, { emoji, remainingMs: EMOTE_DURATION_MS });
+      assert.deepEqual((await visiblePosition(mate)).emote, seen.emote);
+      assert.equal(await visiblePosition(outsider), undefined);
     }
     for (const emote of ["not-an-emoji", "🎉", "", null, {}, ["👋"]])
       assert.equal((await alice("/api/presence", { ...position, emote })).status, 400);
@@ -199,9 +211,11 @@ test("player reactions are shared with visible players, expire after five second
     await alice("/api/presence", { ...position, x: 19 });
     let seen = (await mate("/api/presence", position)).data.players.find(p => p.username === "alice");
     assert.deepEqual(seen.emote, { emoji: "😢", remainingMs: 1 });
+    assert.equal((await visiblePosition(mate)).emote.remainingMs, 1);
     now += 1;
     seen = (await mate("/api/presence", position)).data.players.find(p => p.username === "alice");
     assert.equal(seen.emote, undefined);
+    assert.equal((await visiblePosition(mate)).emote, undefined);
     await alice("/api/presence", { ...position, emote: "👋" });
     now += 1000;
     await alice("/api/presence", { ...position, emote: "👍" });
@@ -538,12 +552,10 @@ test("team crowns use global net team scores, break ties by first arrival, updat
       state.players.find((p) => p.username === "bobby").crowned,
       false,
     ); // other team's score is hidden
-    settings = (
-      await admin("/api/admin/team-social", {
-        ...settings,
-        everyone: { ...settings.everyone, scores: true },
-      })
-    ).data;
+    await admin("/api/admin/team-social", {
+      ...settings,
+      everyone: { ...settings.everyone, scores: true },
+    });
     state = (await mate("/api/presence", pos)).data;
     assert.equal(
       state.players.find((p) => p.username === "bobby").crowned,

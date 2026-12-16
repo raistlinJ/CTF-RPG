@@ -4,6 +4,8 @@ import { CameraCompass, type CompassHandle } from "@/lib/camera-compass";
 import { createWorld, activeWorld } from "@/lib/world-data.mjs";
 import { PlayerLabels, positionPlayerLabels } from "./player-labels";
 import type { NearbyPlayer } from "./use-player-presence";
+import { TeamEmojiNotices, type TeamEmojiEvent } from "./team-emoji-effects";
+import type { EmojiComboEffect } from "./emoji-combo-effects";
 import type { useFreeMovement } from "./use-free-movement";
 import type { EntitySummary } from "@/lib/non-player-entities";
 
@@ -20,6 +22,10 @@ type Props = {
   designs: Record<string, unknown>;
   playerId: string;
   dance?: NearbyPlayer["emote"];
+  self?: NearbyPlayer;
+  teamEmojis: TeamEmojiEvent[];
+  emojiCombos: EmojiComboEffect[];
+  onSelf: () => void;
   pos: { x: number; y: number };
   players: NearbyPlayer[];
   challenges: {
@@ -87,6 +93,7 @@ export default function ImmersiveMap(props: Props) {
             compass.current?.update(turn, yaw);
           },
           onPlayerLabels: (anchors: Parameters<typeof positionPlayerLabels>[1]) => positionPlayerLabels(labels.current, anchors),
+          onSelf: () => latest.current.onSelf(),
           onPlayer: (name: string) => {
             const player = latest.current.players.find((p) => p.username === name);
             if (player) latest.current.onPlayer(player);
@@ -108,15 +115,16 @@ export default function ImmersiveMap(props: Props) {
   }, [scene, layout]);
   useLayoutEffect(() => {
     runtime.current?.player(pos, players, dance);
-  }, [pos, players, dance]);
+  }, [pos, players, dance, props.self?.emote, props.teamEmojis]);
   return (
     <div className="world immersive-map">
       <canvas
         ref={canvas}
         tabIndex={0}
-        aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD, hold Shift to run and press Enter to search."
+        aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD, hold Shift to run, press R to react and Enter to search."
       />
-      <PlayerLabels ref={labels} players={players} onPlayer={props.onPlayer} />
+      <PlayerLabels ref={labels} players={players} self={props.self} events={props.teamEmojis} onPlayer={props.onPlayer} />
+      <TeamEmojiNotices events={props.teamEmojis} combos={props.emojiCombos} />
       <CameraCompass
         ref={compass}
         onToggle={(enabled) => {

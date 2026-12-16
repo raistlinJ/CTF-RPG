@@ -109,8 +109,37 @@ body:has(.game-page.in-world) { overflow: hidden; }
   color: #e3f2f8;
   background: transparent;
 }
+.reaction-popover {
+  width: min(316px, calc(100vw - 20px));
+  padding: 13px;
+  border: 1px solid #61858f;
+  border-radius: 16px;
+  background: #0c202ef7;
+  box-shadow: 0 10px 32px #00101f77;
+  color: #f3fbff;
+}
+.reaction-heading { display: flex; align-items: baseline; justify-content: space-between; }
+.reaction-popover[data-state="closed"] { animation: none; }
+.reaction-heading strong { font-size: 15px; }
+.reaction-heading span { font-size: 12px; color: #c1d6e1; }
+.reaction-popover .player-emote-picker { padding: 10px 0 0; }
+.reaction-popover .player-emote-picker > div { flex-wrap: nowrap; gap: 6px; }
+.reaction-popover .player-emote-picker button {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0 6px;
+  gap: 6px;
+  border-color: #92c9dc4f;
+  background: #1c3848;
+}
+.reaction-popover .player-emote-picker button:hover,
+.reaction-popover .player-emote-picker button:focus-visible { background: #26585c; border-color: #8ef2d1; }
+.reaction-popover kbd { color: #d4eee8; font: 600 11px/1 var(--app-font); }
+.in-world .team-emoji-notices { top: calc(var(--top) + 58px); max-width: min(370px, 90%); }
+.in-world .team-emoji-notices p { padding: 7px 11px; font-size: 13px; }
 .in-world .header-right svg { width: 18px; height: 18px; }
-.in-world .player-header .header-right button.hud-dance:disabled {
+.in-world .player-header .header-right button.hud-dance:disabled,
+.in-world .player-header .header-right button.hud-reactions[data-state="open"] {
   color: #09252c;
   background: var(--mint);
   opacity: 1;
@@ -228,6 +257,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
   .in-world .immersive-label { display: none; }
 }
 @media (pointer: coarse) {
+  .reaction-popover kbd { display: none; }
   .in-world .immersive-keys { display: grid; bottom: calc(var(--bottom) + 75px); left: var(--edge); z-index: 2; }
   .in-world .hud-profile > .hud-leader { left: auto; right: 0; }
   .in-world .immersive-keys button { background: var(--glass); min-height: 40px; padding: 0; font-size: 19px; }
@@ -251,7 +281,8 @@ body:has(.game-page.in-world) { overflow: hidden; }
   .in-world .view-mode { right: var(--edge); top: calc(var(--top) + 105px); }
   .in-world .view-mode button { height: 36px; }
   .game-page.in-world header.player-header { padding: 3px; }
-  .in-world .player-header .header-right > :is(button,a) { width: min(10vw, 37px); }
+  .in-world .player-header .header-right > :is(button,a) { width: min(9.5vw, 37px); }
+  .in-world .player-header .header-right:has(a) > :is(button,a) { width: min(8.8vw, 37px); }
   .in-world .hud-profile { --action-space: 0px; bottom: calc(var(--bottom) + 52px); }
   .hud-profile > span:first-of-type { max-width: 42vw; }
   .in-world .world-footer { left: var(--edge); }
@@ -274,12 +305,49 @@ body:has(.game-page.in-world) { overflow: hidden; }
   z-index: 1;
   overflow: hidden;
 }
-.player-label {
-  --identity: #ccbaff;
+.player-tag {
   position: absolute;
   top: 0;
   left: 0;
   visibility: hidden;
+  width: max-content;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+.player-tag .player-emote-bubble {
+  position: relative;
+  transform: none;
+  font-size: 29px;
+  padding: 5px 8px;
+  animation: reaction-float 1.15s ease-in-out infinite alternate;
+}
+@keyframes reaction-float {
+  from { transform: translateY(0); }
+  to { transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-tag .player-emote-bubble { animation: none; }
+}
+/* In a short viewport, keep the reaction clear of the compass and toolbar. */
+@media (max-height: 540px) {
+  .player-tag:has(.player-label) .player-emote-bubble {
+    position: absolute;
+    left: 4px;
+    top: 5px;
+    font-size: 21px;
+    min-height: 32px;
+    min-width: 32px;
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .player-tag:has(.player-label) .player-emote-bubble::after,
+  .player-tag .player-emote-bubble + .player-label > svg:first-child { display: none; }
+  .player-tag .player-emote-bubble + .player-label { padding-left: 42px; }
+}
+.player-label {
+  --identity: #ccbaff;
+  position: relative;
   pointer-events: auto;
   user-select: none;
   display: flex;

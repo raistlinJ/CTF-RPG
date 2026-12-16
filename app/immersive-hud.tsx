@@ -1,8 +1,43 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Crown, Flag, Maximize, Minimize, Trophy, UsersRound } from "lucide-react";
+import { BookOpen, Crown, Flag, Maximize, Minimize, Smile, Trophy, UsersRound } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PLAYER_EMOTES } from "@/lib/player-emotes.mjs";
+import { PlayerEmotePicker } from "./player-emotes";
 import "./immersive-hud.css";
+
+export function ReactionPicker({ open, setOpen, onSelect, selected }: {
+  open: boolean; setOpen: (open: boolean) => void; onSelect: (emoji: string) => void; selected?: string;
+}) {
+  function react(emoji: string) {
+    onSelect(emoji);
+    setOpen(false);
+  }
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger type="button" className="hud-reactions" aria-label="Emoji reactions"
+      aria-keyshortcuts="R" title="Emoji reactions (R)">
+      <Smile aria-hidden="true" />
+    </PopoverTrigger>
+    <PopoverContent className="reaction-popover" aria-label="Emoji reactions" sideOffset={12}
+      collisionPadding={10}
+      onCloseAutoFocus={event => {
+        event.preventDefault();
+        document.querySelector<HTMLCanvasElement>(".immersive-map canvas")?.focus({ preventScroll: true });
+      }}
+      onKeyDown={event => {
+        if (event.repeat || event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+        const choice = PLAYER_EMOTES[Number(event.key) - 1];
+        if (choice) {
+          event.preventDefault();
+          react(choice.emoji);
+        }
+      }}>
+      <div className="reaction-heading"><strong>React</strong><span>Above your head · 5s</span></div>
+      <PlayerEmotePicker description="" onSelect={react} selected={selected} shortcuts />
+    </PopoverContent>
+  </Popover>;
+}
 
 // Fullscreen the document so portals (inventory, challenges, chat) remain visible.
 export function FullscreenToggle() {
@@ -70,7 +105,7 @@ export function ExpeditionPanel({ immersive, children, personalScore, teamScore,
         <DialogTitle>{complete ? "Expedition complete" : "Expedition journal"}</DialogTitle>
         {crowned && <p>Your team is leading.</p>}
         <p>{notice}</p>
-        <p>Move with WASD or the arrow keys. Hold Shift to run. The highlighted square shows where you can interact. Drag to look around and scroll to zoom. Press Enter to search, I for inventory, M for messages or B to dance. Select another player to interact.</p>
+        <p>Move with WASD or the arrow keys. Hold Shift to run. The highlighted square shows where you can interact. Drag to look around and scroll to zoom. Press Enter to search, I for inventory, M for messages or B to dance. Press R or click your character to react. Select another player to interact.</p>
         <aside>{children}</aside>
     </DialogContent>
   </Dialog>;

@@ -187,9 +187,13 @@ export async function handlePresence(
     username: r.username, x: r.x, y: r.y,
     ...(r.offset_x || r.offset_y ? { offsetX: r.offset_x, offsetY: r.offset_y } : {}),
   });
+  // Carry short-lived reactions with movement so nearby 3D clients see them
+  // immediately. Addressed messages stay in the recipient-filtered heartbeat.
+  const emote = r => ({ emoji: r.emoji, remainingMs: r.expires_at - now });
   if (motionOnly) return reply({ positions: visible.map(r => ({
     ...position(r),
-    ...(isDanceEmote(r.emoji) ? { danceMs: r.expires_at - now, danceEmoji: r.emoji } : {}),
+    ...(isDanceEmote(r.emoji) ? { danceMs: r.expires_at - now, danceEmoji: r.emoji } :
+      r.emoji ? { emote: emote(r) } : {}),
   })) });
   const players = visible.map((r) => {
     const teammate = !!member && r.team === member.team;
@@ -204,7 +208,7 @@ export async function handlePresence(
       ...(labels && r.team_name && teamPolicy(social.teamFeatures, admin || teammate).names
         ? { teamName: r.team_name } : {}),
       crowned: crowned(r.team, teammate),
-      ...(r.emoji ? { emote: { emoji: r.emoji, remainingMs: r.expires_at - now } } : {}),
+      ...(r.emoji ? { emote: emote(r) } : {}),
     };
   });
   return reply({

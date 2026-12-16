@@ -2,40 +2,57 @@
 
 import { Crown, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import { placePlayerLabels } from "@/lib/player-labels.mjs";
+import { isPlayerEmote } from "@/lib/player-emotes.mjs";
+import { PlayerEmoteBubble, type PlayerEmote } from "./player-emotes";
+import type { TeamEmojiEvent } from "./team-emoji-effects";
 import type { NearbyPlayer } from "./use-player-presence";
 import type { Ref } from "react";
 
 type Anchors = Map<string, { x: number; y: number; distance: number }>;
 
-// Player content is React-owned. The renderer only moves existing buttons,
+// Player content is React-owned. The renderer only moves existing tags,
 // keeping camera motion and interpolation out of the React render cycle.
 export function positionPlayerLabels(layer: HTMLDivElement | null, anchors: Anchors) {
-  if (!layer) return;
+  if (!layer?.childElementCount) return;
   const width = layer.clientWidth, height = layer.clientHeight;
-  const buttons = Array.from(layer.querySelectorAll("button"));
-  const labels = buttons.flatMap(button => {
-    const username = button.dataset.username!;
+  const tags = Array.from(layer.querySelectorAll<HTMLElement>(".player-tag"));
+  const labels = tags.flatMap(tag => {
+    const username = tag.dataset.anchor!;
     const point = anchors.get(username);
     return point ? [{
       username, x: point.x * width, y: point.y * height, distance: point.distance,
-      width: button.offsetWidth, height: button.offsetHeight,
+      width: tag.offsetWidth, height: tag.offsetHeight,
     }] : [];
   });
   const positions = new Map(placePlayerLabels(labels, width).map(p => [p.username, p]));
-  for (const button of buttons) {
-    const position = positions.get(button.dataset.username!);
-    button.style.visibility = position ? "visible" : "hidden";
-    if (position) button.style.transform =
-      `translate3d(${Math.round(position.left)}px, ${Math.round(position.top)}px, 0)`;
+  for (const tag of tags) {
+    const position = positions.get(tag.dataset.anchor!);
+    tag.style.visibility = position ? "visible" : "hidden";
+    if (position) tag.style.transform =
+      `translate3d(${Math.round(position.left)}px, ${Math.round(position.bottom)}px, 0) translateY(-100%)`;
   }
 }
 
-export function PlayerLabels({ ref, players, onPlayer }: {
+export function PlayerLabels({ ref, players, self, events, onPlayer }: {
   ref: Ref<HTMLDivElement>;
   players: NearbyPlayer[];
+  self?: NearbyPlayer;
+  events: TeamEmojiEvent[];
   onPlayer: (player: NearbyPlayer) => void;
 }) {
+  // Directed messages are already filtered for this viewer. Never publish
+  // them through presence or create a marker for an unseen sender.
+  const messages = new Map<string, PlayerEmote>();
+  for (const event of events) messages.set(event.sender, event);
+  function bubble(player: NearbyPlayer) {
+    const message = messages.get(player.username);
+    const reaction = isPlayerEmote(player.emote?.emoji) ? player.emote : undefined;
+    const emote = message && (!reaction || message.expiresAt > reaction.expiresAt) ? message : reaction;
+    return emote && <PlayerEmoteBubble key={emote.expiresAt} username={player.username} emote={emote} />;
+  }
+  const own = self && bubble(self);
   return <div className="player-labels" ref={ref} role="group" aria-label="Players in view">
+    {own && <div className="player-tag" data-anchor="">{own}</div>}
     {players.map(player => {
       const admin = player.role === "admin";
       const kind = admin ? "instructor" : player.teammate ? "teammate" : "other";
@@ -43,17 +60,20 @@ export function PlayerLabels({ ref, players, onPlayer }: {
       const role = admin ? "Instructor" : player.teammate ? "Teammate" : "Other team";
       const detail = [player.username, role, player.teamName, player.crowned && "Leading team"]
         .filter(Boolean).join(" · ");
-      return <button type="button" key={player.username} data-username={player.username}
-        className={`player-label ${kind}${player.crowned ? " leading" : ""}`}
-        aria-label={`View player ${detail}`} aria-haspopup="dialog"
-        title={detail} onClick={() => onPlayer(player)}>
-        <Icon size={17} aria-hidden="true" />
-        <span>
-          <b>{player.username}</b>
-          <small>{kind === "other" && player.teamName ? player.teamName : role}</small>
-        </span>
-        {player.crowned && <Crown className="leader-crown" size={17} aria-hidden="true" />}
-      </button>;
+      return <div className="player-tag" key={player.username} data-anchor={player.username}>
+        {bubble(player)}
+        <button type="button" data-username={player.username}
+          className={`player-label ${kind}${player.crowned ? " leading" : ""}`}
+          aria-label={`View player ${detail}`} aria-haspopup="dialog"
+          title={detail} onClick={() => onPlayer(player)}>
+          <Icon size={17} aria-hidden="true" />
+          <span>
+            <b>{player.username}</b>
+            <small>{kind === "other" && player.teamName ? player.teamName : role}</small>
+          </span>
+          {player.crowned && <Crown className="leader-crown" size={17} aria-hidden="true" />}
+        </button>
+      </div>;
     })}
   </div>;
 }
