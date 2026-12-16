@@ -28,6 +28,18 @@ For development use `npm --prefix studio run dev` and open the local URL it prin
 
 In both the walkthrough and the third-person game, objects between you and the camera fade so you can see your character. The camera eases closer to clear tall obstacles and returns to your chosen zoom as the view clears. Faded objects still follow the same collision and interaction rules.
 
+### Play in Third-person 3D
+
+In the hosted game, **Third-person 3D** fills the browser window. Use the expand icon in the top toolbar to enter browser fullscreen where available. Press **Esc** to leave browser fullscreen or choose **Classic 2D** to switch back to the map.
+
+- Hold WASD or the arrow keys to walk continuously, combine directions to move diagonally and hold **Shift** to run. Release to stop anywhere. The mint square under your feet is the tile used for searches, hidden artifacts and doors. On touchscreens, hold a directional button to move.
+- Drag to look around, scroll to zoom and press **Enter** to search. Click a player or their floating username to open their card and see available messaging options.
+- Press **B** or select the music note to dance solo for five seconds. On a new solve, the solver spins and teammates join in with a jumping cheer or disco steps. Other players in the room can watch. Walking takes priority, and reduced motion skips the spin and softens the jumps.
+- Mint labels with a group icon mark teammates. Violet labels show other players and their team names when visible. Blue shields identify instructors. A gold crown marks the leading team. When your team leads, the crown also appears beside your journal. If several explorers share one square, click a name or avatar to see the full list.
+- Press **I** for inventory or **M** for messages. Select the player and score panel to review your journal. The room name, coordinates and number of visible players appear at the top left.
+- **You** shows points from solves credited to you. **Team** shows the current standings total, including team bonuses and hint costs, when team scores are visible. The journal still shows the shared expedition balance available for hints.
+- Each 3D client sends lightweight position updates while moving. Other players follow short walkable paths between updates. Long jumps and disconnected routes reset to the latest reported tile. Visibility rules, collision and challenge checks still use the game map.
+
 ### Set the world boundary
 
 Select a map and open **Inspector → World boundary**. If an object is selected, click **Environment** first. Choose a setting for each room.
@@ -42,7 +54,7 @@ Previously saved scenes without a boundary use daylight for outdoor names such a
 
 In Walk through and the third-person game, the compass letter shows the direction **W** or **↑** will move. The mint pointer marks north. Drag to look freely. After you release, the camera pauses for a quarter second and eases to the nearest cardinal direction over half a second. Drag again to interrupt it. Zoom and tilt stay where you set them.
 
-Switch **Snap** off beside the compass to keep an angled view. Each site remembers this preference in your browser. Movement still follows the nearest grid direction. The editor’s 3D view always rotates freely.
+Switch **Snap** off beside the compass to keep an angled view. Each site remembers this preference in your browser. Movement stays aligned with the nearest compass direction. Studio’s author walkthrough uses single-tile steps for testing placements. The editor’s 3D view always rotates freely.
 
 ## Test inventory and progression in Walk through
 

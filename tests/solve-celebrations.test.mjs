@@ -99,9 +99,11 @@ test("teammate wording follows the recorded solver for single, grouped and boss 
   const shared = advanceSolveCelebrations(initial, progress(catalog, ["first"]), [teammate]);
   assert.equal(shared.celebration.title, "Your teammate solved a challenge!");
   assert.equal(shared.celebration.points, 85);
+  assert.equal(shared.celebration.personalSolve, false);
   const grouped = advanceSolveCelebrations(initial, progress(catalog, ["first", "second"]), [own, { id: "second", awardedPoints: 40, solvedByYou: false }]);
   assert.equal(grouped.celebration.title, "Your team solved 2 challenges!");
   assert.equal(grouped.celebration.points, 125);
+  assert.equal(grouped.celebration.personalSolve, true);
   const boss = advanceSolveCelebrations(initial, progress(catalog, ["boss"]), [{ id: "boss", awardedPoints: 100, solvedByYou: false }]);
   assert.equal(boss.celebration.title, "Boss defeated!");
   assert.equal(boss.celebration.detail, "Your teammate solved Challenge boss");

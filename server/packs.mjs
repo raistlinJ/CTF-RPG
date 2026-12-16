@@ -83,7 +83,7 @@ function withBundledSounds(theme) {
   return { ...theme, sounds: { ...defaultSoundConfig(base, theme.world.maps.map(map => map.id)), ...(sounds?.volumes ? { volumes: sounds.volumes } : {}) } };
 }
 const parsedThemes = new WeakMap();
-export async function activeTheme(db, config) {
+export async function activeTheme(db, config, { readOnly = false } = {}) {
   const row = await db
     .prepare("SELECT payload,revision FROM theme_catalog WHERE id='active'")
     .bind()
@@ -95,7 +95,7 @@ export async function activeTheme(db, config) {
     parsedThemes.set(db, cached);
   }
   // Requests may build mutable drafts. Never share a cached object with a writer.
-  return {theme:structuredClone(cached.theme), revision:cached.revision};
+  return {theme:readOnly ? cached.theme : structuredClone(cached.theme), revision:cached.revision};
 }
 export async function readAsset(path, store, readBase = seedAsset) {
   if (path.startsWith("/api/assets/")) {

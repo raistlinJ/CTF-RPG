@@ -8,7 +8,7 @@ import { createApi } from "../server/api.mjs";
 import { createSQLiteAdapter, initializeSchema } from "../server/sqlite.mjs";
 import { createSnapshot, validateSnapshot } from "../server/backup.mjs";
 import { defaultWorld } from "../lib/world-data.mjs";
-import { EMOTE_DURATION_MS, PLAYER_EMOTES } from "../lib/player-emotes.mjs";
+import { CHEER_EMOTE, DANCE_EMOTE, DISCO_EMOTE, EMOTE_DURATION_MS, PLAYER_EMOTES } from "../lib/player-emotes.mjs";
 function setup() {
   const sqlite = new DatabaseSync(":memory:");
   initializeSchema(sqlite);
@@ -166,6 +166,25 @@ test("player reactions are shared with visible players, expire after five second
     const position = { map: "town", x: 18, y: 20, themeRevision: 0 };
     let now = Date.now();
     t.mock.method(Date, "now", () => now);
+    const dance = await alice("/api/presence", { ...position, emote: DANCE_EMOTE });
+    assert.equal(dance.status, 200);
+    const motion = { ...position, motionOnly: true };
+    const visibleDance = async client => (await client("/api/presence", motion)).data.positions.find(p => p.username === "alice");
+    assert.equal((await visibleDance(mate)).danceMs, EMOTE_DURATION_MS);
+    assert.equal(await visibleDance(outsider), undefined);
+    now += 1200;
+    const dancer = (await mate("/api/presence", position)).data.players.find(p => p.username === "alice");
+    assert.deepEqual(dancer.emote, { emoji: DANCE_EMOTE, remainingMs: EMOTE_DURATION_MS - 1200 });
+    now += EMOTE_DURATION_MS;
+    assert.equal((await visibleDance(mate)).danceMs, undefined);
+    for (const emote of [CHEER_EMOTE, DISCO_EMOTE]) {
+      await alice("/api/presence", { ...position, emote });
+      const fast = await visibleDance(mate);
+      assert.equal(fast.danceEmoji, emote);
+      assert.equal(await visibleDance(outsider), undefined);
+      const full = (await mate("/api/presence", position)).data.players.find(p => p.username === "alice");
+      assert.deepEqual(full.emote, { emoji: emote, remainingMs: fast.danceMs });
+    }
     for (const { emoji } of PLAYER_EMOTES) {
       const sent = await alice("/api/presence", { ...position, emote: emoji, username: "bobby", expiresAt: now + 100000 });
       assert.equal(sent.status, 200);
@@ -532,5 +551,42 @@ test("team crowns use global net team scores, break ties by first arrival, updat
     );
   } finally {
     sqlite.close();
+  }
+});
+
+test("3D offsets stay within the reported square and clear on a 2D update", async () => {
+  const {sqlite, client} = setup();
+  try {
+    const admin = client(), alice = client();
+    await auth(admin, "teacher", "login");
+    await auth(alice, "alice");
+    await alice("/api/teams", {mode: "create", name: "Blue", password: "team-password"});
+    const tile = {map: "town", x: 18, y: 20, themeRevision: 0};
+    const offset = {offsetX: 387, offsetY: -285};
+    const path = "/api/presence";
+    for (const offsetX of [-500, 500, 3.4, "1", null])
+      assert.equal((await alice(path, {...tile, offsetX})).status, 400);
+    await alice(path, {...tile, ...offset, motionOnly: true});
+    const snapshot = await admin(path, {...tile, motionOnly: true});
+    assert.deepEqual(snapshot.data.positions, [{ username: "alice", x: 18, y: 20, ...offset }]);
+    assert.equal((await admin(path, tile)).data.players[0].offsetY, offset.offsetY);
+    await alice(path, tile);
+    assert.deepEqual((await admin(path, {...tile, motionOnly: true})).data.positions,
+      [{ username: "alice", x: 18, y: 20 }]);
+  } finally { sqlite.close(); }
+});
+
+test("existing native and hosted databases add centered offsets to player presence", () => {
+  for (const native of [true, false]) {
+    const sqlite = new DatabaseSync(":memory:");
+    try {
+      initializeSchema(sqlite);
+      sqlite.exec("ALTER TABLE player_presence DROP COLUMN offset_x; ALTER TABLE player_presence DROP COLUMN offset_y;");
+      if (native) initializeSchema(sqlite);
+      else sqlite.exec(readFileSync("drizzle/0037_presence_offsets.sql", "utf8"));
+      const columns = sqlite.prepare("PRAGMA table_info(player_presence)").all();
+      for (const name of ["offset_x", "offset_y"])
+        assert.equal(columns.find(c => c.name === name).dflt_value, "0");
+    } finally { sqlite.close(); }
   }
 });

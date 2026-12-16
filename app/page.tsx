@@ -4,9 +4,11 @@ import { startPolling } from "@/lib/adaptive-poll.mjs";
 import { useBossSprites } from "./use-boss-sprites";
 import { useExplorerMotion } from "./use-explorer-motion";
 import { usePlayerReplay } from "./use-player-replay";
+import { useFreeMovement } from "./use-free-movement";
 import { useHeldMovement } from "./use-held-movement";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import TeamPanel from "./team-panel";
+import { ExpeditionNotice, ExpeditionPanel, FullscreenToggle } from "./immersive-hud";
 import ImmersiveMap, { type ScenePlan } from "./immersive-map";
 import { useConversationInbox } from "./use-conversation-inbox";
 import AdminWarp from "./admin-warp";
@@ -25,6 +27,7 @@ import { KEY_PALETTE, hintCostLabel } from "@/lib/inventory-data.mjs";
 import { PlayerInventory, TransportUnlock, type Inventory, type LockedTransport } from "./player-inventory";
 import { usePlayerPresence, type NearbyPlayer, type SolveShine } from "./use-player-presence";
 import { PlayerEmotePicker, PlayerEmoteBubble } from "./player-emotes";
+import { DANCE_EMOTE, isDanceEmote, victoryDance } from "@/lib/player-emotes.mjs";
 import TeamEmojiPicker from "./team-emoji-picker";
 import { TeamEmojiLinks, TeamEmojiNotices, type TeamEmojiEvent, type SentTeamEmoji } from "./team-emoji-effects";
 import EmojiComboEffects, { type EmojiComboEffect } from "./emoji-combo-effects";
@@ -41,6 +44,8 @@ import { MidiPlayer, type MusicConfig } from "@/lib/midi-player";
 import { soundVolume } from "@/lib/sound-volume.mjs";
 import {
   Crown,
+  Users,
+  Settings,
   Backpack,
   Compass,
   Cpu,
@@ -52,6 +57,7 @@ import {
   Sparkles,
   MapPin,
   MessageCircle,
+  Music2,
   Flag,
 } from "lucide-react";
 import {
@@ -743,7 +749,6 @@ export default function Game() {
   const music = useRef<MidiPlayer | null>(null);
   const [config, setConfig] = useState<GameConfig | null>(null);
   const [immersive, setImmersive] = useState(false);
-  const cameraTurn = useRef(0);
   const scene = config?.theme.studio?.scenes.find((s) => s.map === map);
   const showing3D = immersive && !!scene;
   const [audioError, setAudioError] = useState("");
@@ -844,16 +849,29 @@ export default function Game() {
     setReadMessagesAt(previous => Math.max(previous, at));
     try { if (user) saveMessageReadAt(localStorage, user.username, at); } catch {}
   }
+  const inWorld = showing3D && !!user && (canAdmin || !!team);
   const presence = usePlayerPresence(
     user?.username,
     !!user && (canAdmin || !!team),
     map,
     pos,
     config?.themeRevision,
+    inWorld,
     readMessagesAt,
     kind => playEventSound(kind === "high-five" ? "highFive" : "doubleWow"),
   );
   const conversationInbox = useConversationInbox(user?.username, canAdmin ? "admin" : team?.id, !!user && (canAdmin || !!team));
+  const dance = isDanceEmote(presence.selfEmote?.emoji) ? presence.selfEmote : undefined;
+  const lastCelebrated = useRef<SolveCelebration | null>(null);
+  const celebration = solveCelebrations.current;
+  const { sendEmote } = presence;
+  useEffect(() => {
+    // The celebration queue waits for dialogs and cutscenes. Resuming the same
+    // card after another dialog must not start a second dance.
+    if (!celebration || celebration === lastCelebrated.current) return;
+    lastCelebrated.current = celebration;
+    if (inWorld && user) sendEmote(victoryDance(celebration, user.username));
+  }, [celebration, inWorld, sendEmote, user]);
   const hasUnreadMessages = conversationInbox.unreadCount > 0;
   function openMessages() {
     const inbox = canAdmin ? "instructors" : team?.id;
@@ -1083,24 +1101,29 @@ export default function Game() {
           : `Welcome to ${mapName(map)}. Search for clues, then use the exit to return.`,
     );
   }, [map, place.travel]);
-  function move(dx: number, dy: number) {
-    if (active || cutscene || inventoryOpen || lockedTransport || talkingTo || nearbyOptions) return;
-    if (showing3D) {
-      for (let i = (cameraTurn.current % 4 + 4) % 4; i > 0; i--) [dx, dy] = [dy, -dx];
-    }
-    const link = transitionAt(map,pos.x+dx,pos.y+dy);
+  function crossTile(from: Place, dx: number, dy: number): Place {
+    const { map, pos } = from;
+    const link = transitionAt(map, pos.x + dx, pos.y + dy);
     if (link?.lock && !unlockedTransports.includes(link.id)) {
       setLockedTransport({id:link.id,name:link.name || `${mapName(map)} → ${mapName(link.to)}`,lock:link.lock,map,x:pos.x,y:pos.y,dx,dy});
       playEventSound("lockedRoute");
-      return;
+      return from;
     }
-    const next = step(place, dx, dy, unlockedTransports, challenges);
-    if (next === place) return;
+    return step(from, dx, dy, unlockedTransports, challenges);
+  }
+  function enterTile(next: Place) {
     setPlace(next);
     playEventSound("footsteps");
   }
-  useHeldMovement(move, !!user && (canAdmin || !!team) && !active && !cutscene &&
-    !inventoryOpen && !lockedTransport && !talkingTo && !nearbyOptions && !teamPanelOpen && !playerTile);
+  const canMove = !!user && (canAdmin || !!team) && !active && !cutscene &&
+    !inventoryOpen && !lockedTransport && !talkingTo && !nearbyOptions && !teamPanelOpen && !playerTile;
+  function move(dx: number, dy: number) {
+    if (!canMove) return;
+    const next = crossTile(place, dx, dy);
+    if (next !== place) enterTile(next);
+  }
+  useHeldMovement(move, canMove && !showing3D);
+  const movement = useFreeMovement(inWorld, canMove, place, crossTile, enterTile, presence.reportPosition);
   async function unlockRoute(phrase: string) {
     if (!lockedTransport) return;
     const target = lockedTransport;
@@ -1175,6 +1198,15 @@ export default function Game() {
         e.preventDefault();
         search();
       }
+      if (inWorld && e.key.toLowerCase() === "b" && !e.repeat && !e.isComposing &&
+          !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey && !dance) {
+        e.preventDefault();
+        sendEmote(DANCE_EMOTE);
+      }
+      if (inWorld && e.key.toLowerCase() === "i" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setInventoryOpen(true);
+      }
       if (e.key.toLowerCase() === "m" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         openMessages();
@@ -1184,6 +1216,9 @@ export default function Game() {
     return () => window.removeEventListener("keydown", handler);
   }, [
     user,
+    inWorld,
+    dance,
+    sendEmote,
     active,
     cutscene,
     inventoryOpen,
@@ -1269,7 +1304,7 @@ export default function Game() {
         if (gainedPhrases.length) playEventSound("incantationObtained", gainedKeys.length ? 1 : 0.5);
         if (d.expeditionComplete && !expeditionComplete) playEventSound("expeditionComplete", 1.5);
         setFeedback(`Treasure collected! +${d.awardedPoints} points${gained.length ? `. Added to Inventory: ${gained.join(", ")}.` : ""}`);
-        setNotice(`${active.object} collected. Keep exploring!`);
+        if (!inWorld) setNotice(`${active.object} collected. Keep exploring!`);
         setActive(null);
       } else { playEventSound("incorrect"); setFeedback("Not quite. Take another look and try again."); }
     } catch (e) {
@@ -1374,7 +1409,7 @@ export default function Game() {
       }
     : undefined;
   return (
-    <main className="game-page">
+    <main className={inWorld ? "game-page in-world" : "game-page"}>
       <header className="player-header">
         <a className="brand" href="/">
           <span className="brand-icon">
@@ -1391,6 +1426,14 @@ export default function Game() {
           </span>
         </a>
         <div className="header-right">
+          {inWorld && <button type="button" className="hud-dance" aria-label="Dance" aria-keyshortcuts="B"
+            title={dance ? "Dancing!" : "Dance (B)"} disabled={!!dance}
+            onClick={() => {
+              sendEmote(DANCE_EMOTE);
+              document.querySelector<HTMLCanvasElement>(".immersive-map canvas")?.focus({ preventScroll: true });
+            }}>
+            <Music2 aria-hidden="true" />
+          </button>}
           {user && <NotificationsInbox key={user.username} username={user.username} summary={presence.notifications} summaryPolling={presence.polling}/>}
           {user && (canAdmin || team) && (
             <button
@@ -1401,29 +1444,29 @@ export default function Game() {
               title="Open or reopen messages (M)"
               onClick={openMessages}
             >
-              <MessageCircle size={17} aria-hidden="true" /> Messages
+              <MessageCircle size={17} aria-hidden="true" /> {inWorld ? null : "Messages"}
               {hasUnreadMessages && <span className="message-unread-count" aria-live="polite" aria-atomic="true">{conversationInbox.unreadCount}</span>}
             </button>
           )}
           {user && (canAdmin || team) && (
             <button
-              className="text-button game-teams-button"
+              className="text-button game-teams-button" aria-label="Teams" title="Teams"
               onClick={() => openTeam(null)}
             >
-              Teams
+              {inWorld ? <Users /> : "Teams"}
             </button>
           )}
           {user &&
             (canAdmin ||
               (presence.scoreboard || config?.scoreboard)?.visibility !==
                 "admins") && (
-              <button id="scores-button" type="button" className="admin-link" onClick={() => setScoreboardOpen(true)}>
-                Scores
+              <button id="scores-button" type="button" className="admin-link" aria-label="Scores" title="Scores" onClick={() => setScoreboardOpen(true)}>
+                {inWorld ? <Trophy /> : "Scores"}
               </button>
             )}
           {canAdmin && (
-            <a href="/admin/teams" className="admin-link">
-              Manage
+            <a href="/admin/teams" className="admin-link" aria-label="Manage" title="Manage">
+              {inWorld ? <Settings /> : "Manage"}
             </a>
           )}
           <button
@@ -1435,10 +1478,11 @@ export default function Game() {
           >
             {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
           </button>
+          {inWorld && <FullscreenToggle />}
           {user && (
             <button
               className="icon-button"
-              aria-label="Sign out"
+              title="Sign out" aria-label="Sign out"
               onClick={async () => {
                 try {
                   const r = await fetch("/api/auth", { method: "DELETE" });
@@ -1456,6 +1500,7 @@ export default function Game() {
                   setTalkingTo(null);
                   setNearbyOptions(null);
                   setUser(null);
+                  setImmersive(false);
                   setTeamPanelOpen(false);
                   setSelectedTeam(null);
                   setReadMessagesAt(0);
@@ -1643,7 +1688,13 @@ export default function Game() {
           <div className="play-column">
             <div className="play-heading">
               <div>
+                {showing3D && <small><MapPin size={13} />{config?.theme.title}</small>}
                 <h1>{mapName(map)}</h1>
+                {showing3D && <div className="hud-location">
+                  <span>{pos.x}, {pos.y}</span>
+                  <span role="status">{presence.status || (presence.visibility === "off" ? "Players hidden" :
+                    <><Users size={14}/>{presence.players.length} {presence.visibility === "team" ? "teammate" : "other player"}{presence.players.length === 1 ? "" : "s"}</>)}</span>
+                </div>}
               </div>
               <span className="region-pill">
                 {config?.theme.badge === "cpu" ? (
@@ -1665,14 +1716,13 @@ export default function Game() {
                 scene={scene}
                 designs={designs}
                 playerId={chosen.id}
+                dance={dance}
                 pos={pos}
                 players={presence.players}
-                crowned={presence.self.crowned}
                 challenges={challenges}
                 entities={entities}
                 solved={solved}
-                onTurn={(turn) => { cameraTurn.current = turn; }}
-                onMove={move}
+                movement={movement}
                 onError={() => {
                   setImmersive(false);
                   setNotice("3D requires WebGL 2. Switched back to Classic 2D.");
@@ -1726,14 +1776,15 @@ export default function Game() {
               </span>
             </div>
             <div className="map-actions">
-              <button type="button" aria-haspopup="dialog" onClick={() => setInventoryOpen(true)}>
-                <Backpack size={16} aria-hidden="true" /> Inventory{inventory.keys.length + inventory.incantations.length > 0 ? ` (${inventory.keys.length + inventory.incantations.length})` : ""}
+              <button type="button" aria-haspopup="dialog" aria-keyshortcuts={showing3D ? "I" : undefined} onClick={() => setInventoryOpen(true)}>
+                <Backpack size={16} aria-hidden="true" /> Inventory{inventory.keys.length + inventory.incantations.length > 0 ? ` (${inventory.keys.length + inventory.incantations.length})` : ""}{showing3D && <kbd>I</kbd>}
               </button>
               <button type="button" onClick={search} aria-keyshortcuts="Enter">
                 <Sparkles size={16} /> Search nearby <kbd>Enter</kbd>
               </button>
             </div>
             </div>
+            {showing3D ? <ExpeditionNotice text={notice} /> : <>
             <p className="presence-note" role="status">
               {presence.status ||
                 (presence.visibility === "off"
@@ -1750,8 +1801,8 @@ export default function Game() {
               <span>
                 <kbd>Enter</kbd> search nearby
               </span>
-              <span><kbd>M</kbd> messages · {showing3D ? "click another explorer to interact" : "click the message bubble above your explorer"}</span>
-              <span>{showing3D ? "Look for lit challenge platforms and purple guide markers" : "Look for ✦ sparkles and character speech bubbles"}</span>
+              <span><kbd>M</kbd> messages · click the message bubble above your explorer</span>
+              <span>Look for ✦ sparkles and character speech bubbles</span>
             </div>
             <div className="message" role="status">
               <span className="message-icon">✦</span>
@@ -1764,6 +1815,7 @@ export default function Game() {
                 <p>{notice}</p>
               </div>
             </div>
+            </>}
             {error && (
               <div className="error">
                 {error}{" "}
@@ -1779,7 +1831,9 @@ export default function Game() {
               </div>
             )}
           </div>
-          <aside>
+          <ExpeditionPanel immersive={showing3D} username={user.username} team={team?.name} crowned={presence.self.crowned}
+            personalScore={presence.self.personalScore} teamScore={presence.self.teamScore}
+            solved={solved.length} notice={notice} complete={expeditionComplete}>
             <div className="explorer">
               <span className="eyebrow">YOUR EXPLORER</span>
               <div className="explorer-info">
@@ -1856,7 +1910,7 @@ export default function Game() {
                 </p>
               </div>
             </div>
-          </aside>
+          </ExpeditionPanel>
         </section>
       ) : null}
       {talkingTo && config && <EntityConversation key={talkingTo.id} entity={talkingTo} character={config.theme.characters.find(c => c.id === talkingTo.characterId)} themeRevision={config.themeRevision} map={map} pos={pos} onGameChange={applyGame} onClose={() => setTalkingTo(null)}

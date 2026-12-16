@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { placePlayerLabels } from "../lib/player-labels.mjs";
+
+const label = (username, x, y, distance = 5) => ({username, x, y, distance, width: 100, height: 40});
+
+test("nearby teammates fit side by side when their labels barely intersect", () => {
+  const [a, b] = placePlayerLabels([label("alice", 90, 105), label("bob", 175, 105)], 320);
+  assert.equal(a.top, b.top);
+  assert.equal(b.left, a.right + 5);
+});
+
+test("floating labels stay above the player, including at both screen edges", () => {
+  const labels = placePlayerLabels([label("alice", 2, 100), label("bob", 319, 110)], 320);
+  assert.equal(labels.find(p => p.username === "alice").left, 5);
+  assert.equal(labels.find(p => p.username === "bob").right, 315);
+  assert.equal(labels.find(p => p.username === "alice").bottom, 90);
+});
+
+test("players sharing a tile have stable, non-overlapping names regardless of roster order", () => {
+  const players = [label("alice", 50, 240), label("cam", 50, 240), label("bob", 50, 240, 2)];
+  const placed = placePlayerLabels(players, 800);
+  assert.equal(placed.length, 3);
+  assert.equal(placed[0].username, "bob");
+  assert.deepEqual(placed, placePlayerLabels(players.reverse(), 800));
+  assert.ok(placed.slice(1).every((p, i) => p.bottom < placed[i].top));
+});
+
+test("crowded spawn labels have bounded stacking and do not overflow the top edge", () => {
+  const crowd = Array.from({length: 40}, (_, i) => label(String(i), 100, 500, i));
+  assert.equal(placePlayerLabels(crowd, 500).length, 4);
+  assert.equal(placePlayerLabels([label("cam", 50, 12)], 500).length, 0);
+});

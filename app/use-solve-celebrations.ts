@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { advanceSolveCelebrations } from "@/lib/solve-celebrations.mjs";
-export type SolveCelebration = { id: string; title: string; detail: string; points: number; tier: number; duration: number; boss: boolean; chainLength: number; milestone: number; expedition: boolean; map: string; x: number; y: number };
+export type SolveCelebration = { id: string; title: string; detail: string; points: number; personalSolve: boolean; tier: number; duration: number; boss: boolean; chainLength: number; milestone: number; expedition: boolean; map: string; x: number; y: number };
 export type CelebrationProgress = { scope: string; expeditionComplete: boolean; completed: { id: string; object: string; map: string; x: number; y: number; boss: boolean; chainLength: number; chainComplete: boolean }[] };
 type ProgressTracker = { scope: string; seen: string[]; highWater: number; expeditionCelebrated: boolean };
 

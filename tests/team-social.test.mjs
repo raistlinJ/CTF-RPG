@@ -502,3 +502,92 @@ test("legacy saved controls and legacy YAML retain their behavior for other team
     s.sqlite.close();
   }
 });
+
+test("lightweight motion keeps the full presence visibility and position checks", async () => {
+  const s = setup();
+  try {
+    const {admin, a, mate, b} = await prepare(s);
+    const path = "/api/presence";
+    const step = {map: "town", x: 18, y: 20, themeRevision: 0, motionOnly: true};
+    assert.equal((await s.client()(path, step)).status, 401);
+    assert.equal((await a(path, {...step, x: -1})).status, 400);
+    assert.equal((await a(path, {...step, themeRevision: 100})).status, 409);
+    await b(path, step);
+    await mate(path, step);
+    const team = await a(path, step);
+    assert.deepEqual(team.data, {positions: [{username: "annika", x: 18, y: 20}]});
+    await admin("/api/admin/presence", {visibility: "all", revision: 0});
+    const all = await a(path, step);
+    assert.deepEqual(all.data.positions.map(p => p.username).sort(), ["annika", "bobby"]);
+    const full = await a(path, {...step, motionOnly: false});
+    assert.equal(full.data.players.length, 2);
+    assert.ok(full.data.gameRevision);
+    await mate(path, undefined, "DELETE");
+    assert.deepEqual((await a(path, step)).data.positions.map(p => p.username), ["bobby"]);
+    await admin("/api/admin/presence", {visibility: "off", revision: 1});
+    assert.deepEqual((await a(path, step)).data, {positions: []});
+  } finally {
+    s.sqlite.close();
+  }
+});
+
+test("3D labels follow own-team and other-team name policies without publishing names in movement packets", async () => {
+  const s = setup();
+  try {
+    const {admin, a, mate, b} = await prepare(s);
+    await admin("/api/admin/presence", {visibility: "all", revision: 0});
+    const path = "/api/presence";
+    const tile = {map: "town", x: 18, y: 20, themeRevision: 0};
+    await mate(path, tile);
+    await b(path, tile);
+    const roster = async () => (await a(path, {...tile, playerLabels: true})).data.players;
+    const names = async () => Object.fromEntries((await roster()).map(p => [p.username, p.teamName]));
+    assert.deepEqual(await names(), {annika: "Team Alpha", bobby: "Team Beta"});
+    assert.ok((await a(path, tile)).data.players.every(p => !("teamName" in p)));
+    const motion = await a(path, {...tile, playerLabels: true, motionOnly: true});
+    assert.ok(motion.data.positions.every(p => !("teamName" in p)));
+    const settings = (await admin("/api/admin/team-social")).data;
+    const restricted = (await admin("/api/admin/team-social", {
+      ...settings, everyone: {...settings.everyone, names: false},
+    })).data;
+    assert.deepEqual(await names(), {annika: "Team Alpha", bobby: undefined});
+    await admin("/api/admin/team-social", {...restricted, names: false});
+    assert.ok((await roster()).every(p => !("teamName" in p)));
+    await admin("/api/admin/presence", {visibility: "team", revision: 1});
+    assert.deepEqual((await roster()).map(p => p.username), ["annika"]);
+    await admin("/api/admin/presence", {visibility: "off", revision: 2});
+    assert.deepEqual(await roster(), []);
+  } finally { s.sqlite.close(); }
+});
+
+test("HUD separates personal solves from shared points, hint costs and team gifts", async () => {
+  const s = setup();
+  try {
+    const { admin, a, mate, b, ta } = await prepare(s);
+    const tile = { map: "town", x: 18, y: 20, themeRevision: 0, playerLabels: true };
+    const self = async client => (await client("/api/presence", tile)).data.self;
+    assert.equal((await self(a)).teamScore, 0);
+    await a("/api/game", { id: "lantern", answer: "24" });
+    await mate("/api/game", { id: "bell", action: "hint", hintId: "sequence" });
+    assert.equal((await self(mate)).teamScore, 85);
+    await admin("/api/admin/teams", {
+      action: "gift", awardId: crypto.randomUUID(), id: ta.id, points: 10, comment: "Team bonus",
+    });
+    const solver = await self(a), peer = await self(mate);
+    assert.equal(solver.personalScore, 100);
+    assert.equal(peer.personalScore, 0);
+    assert.equal(solver.teamScore, 95);
+    assert.equal(peer.teamScore, solver.teamScore);
+    assert.equal((await self(b)).teamScore, 0);
+    assert.equal((await self(admin)).teamScore, undefined);
+    const motion = (await a("/api/presence", { ...tile, motionOnly: true })).data;
+    assert.equal(motion.self, undefined);
+    assert.ok(motion.positions.every(p => !("teamScore" in p || "personalScore" in p)));
+    const settings = (await admin("/api/admin/team-social")).data;
+    await admin("/api/admin/team-social", { ...settings, scores: false });
+    const hidden = await self(a);
+    assert.equal(hidden.teamScore, undefined);
+    assert.equal(hidden.personalScore, 100);
+    assert.equal(hidden.crowned, false);
+  } finally { s.sqlite.close(); }
+});

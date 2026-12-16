@@ -14,8 +14,10 @@ import {
 import { scoreboardSettings } from "./social-controls.mjs";
 import { registrationSettings } from "./registration-settings.mjs";
 import { createWorld } from "../lib/world-data.mjs";
-import { EMOTE_DURATION_MS, isPlayerEmote } from "../lib/player-emotes.mjs";
+import { EMOTE_DURATION_MS, isDanceEmote, isPresenceEmote } from "../lib/player-emotes.mjs";
 import { teamEmojiActivity } from "./team-emojis.mjs";
+// Read-only presence requests share the reachable tile cache until the map changes.
+const engines = new WeakMap();
 const modes = ["off", "team", "all"];
 const reply = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -75,11 +77,12 @@ export async function handlePresence(
   }
   if (req.method !== "POST")
     return reply({ error: "Method not allowed." }, 405);
-  const body = await req.json(),
-    engine = createWorld(theme.world);
+  const body = await req.json();
+  if (!engines.has(theme.world)) engines.set(theme.world, createWorld(theme.world));
+  const engine = engines.get(theme.world);
   if (body.themeRevision !== themeRevision)
     return reply({ error: "The map changed. Reload the game.", themeRevision }, 409);
-  if (body.emote !== undefined && !isPlayerEmote(body.emote))
+  if (body.emote !== undefined && !isPresenceEmote(body.emote))
     return reply({ error: "Choose a valid emoji reaction." }, 400);
   if (
     typeof body.map !== "string" ||
@@ -88,6 +91,11 @@ export async function handlePresence(
     !engine.reachable(body.map, body.x, body.y)
   )
     return reply({ error: "Invalid player position." }, 400);
+  // Optional thousandths of a square are visual only. The integer tile remains
+  // authoritative for map checks, 2D, interaction range and locked routes.
+  const { offsetX = 0, offsetY = 0 } = body;
+  if (![offsetX, offsetY].every(v => Number.isInteger(v) && Math.abs(v) < 500))
+    return reply({ error: "Invalid player offset." }, 400);
   const member = await db
     .prepare("SELECT team FROM team_members WHERE user=?")
     .bind(u.id)
@@ -97,6 +105,117 @@ export async function handlePresence(
   const setting = await presenceSettings(db, config),
     now = Date.now(),
     fallback = config.presence?.visibility || "team";
+  // Motion packets still pass through the same account, map and visibility filters.
+  // Only a full heartbeat needs standings, challenges, notifications and chat.
+  const motionOnly = body.motionOnly === true && body.emote === undefined;
+  if (motionOnly && setting.visibility === "off") return reply({ positions: [] });
+  const { social, crowned } = motionOnly
+    ? {}
+    : await presenceDetails({db, config, catalog, u, admin, member, now, themeRevision});
+  if (setting.visibility === "off")
+    return reply({
+      visibility: "off",
+      players: [],
+      truncated: false,
+      ...social,
+    });
+  // Keep one recent position per account; stationary explorers refresh less often.
+  await db
+    .prepare(
+      "INSERT INTO player_presence(user,map,x,y,offset_x,offset_y,theme_revision,updated_at) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM team_members m JOIN teams t ON t.id=m.team WHERE m.user=? AND t.disabled=1) AND COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)<>'off' ON CONFLICT(user) DO UPDATE SET map=excluded.map,x=excluded.x,y=excluded.y,offset_x=excluded.offset_x,offset_y=excluded.offset_y,theme_revision=excluded.theme_revision,updated_at=excluded.updated_at WHERE player_presence.map<>excluded.map OR player_presence.x<>excluded.x OR player_presence.y<>excluded.y OR player_presence.offset_x<>excluded.offset_x OR player_presence.offset_y<>excluded.offset_y OR player_presence.theme_revision<>excluded.theme_revision OR player_presence.updated_at<?",
+    )
+    .bind(
+      u.id,
+      body.map,
+      body.x,
+      body.y,
+      offsetX,
+      offsetY,
+      themeRevision,
+      now,
+      u.id,
+      fallback,
+      now - 9000,
+    )
+    .run();
+  if (body.emote !== undefined) {
+    await db.prepare(
+      "INSERT INTO player_emotes(user,emoji,expires_at) SELECT user,?,? FROM player_presence WHERE user=? ON CONFLICT(user) DO UPDATE SET emoji=excluded.emoji,expires_at=excluded.expires_at",
+    ).bind(body.emote, now + EMOTE_DURATION_MS, u.id).run();
+  }
+  const yamlAdmins = config.accounts.users
+    .filter((a) => a.role === "admin")
+    .map((a) => a.username);
+  // Team names belong to the 3D roster only, never to the fast motion packets.
+  const labels = !motionOnly && body.playerLabels === true;
+  const rows = (
+    await db
+      .prepare(
+        `SELECT p.user,p.x,p.y,p.offset_x,p.offset_y,s.username,s.hero,s.managed,s.role,s.provisioned,m.team,${labels ? "t.name AS team_name," : ""}e.emoji,e.expires_at FROM player_presence p JOIN students s ON s.id=p.user LEFT JOIN team_members m ON m.user=s.id LEFT JOIN teams t ON t.id=m.team LEFT JOIN player_emotes e ON e.user=p.user AND e.expires_at>?
+ WHERE p.map=? AND p.theme_revision=? AND p.updated_at>? AND p.user<>? AND s.disabled=0 AND COALESCE(t.disabled,0)=0
+ AND EXISTS(SELECT 1 FROM sessions WHERE sessions.user=s.id AND expires>?)
+ AND (COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)='all' OR (COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)='team' AND (m.team=? OR ?=1 OR (s.managed=1 AND s.role='admin') OR (s.managed=0 AND s.username IN (${yamlAdmins.map(() => "?").join(",") || "NULL"})))))
+ ORDER BY p.updated_at DESC,s.username LIMIT 101`,
+      )
+      .bind(
+        now,
+        body.map,
+        themeRevision,
+        now - 20000,
+        u.id,
+        now,
+        fallback,
+        fallback,
+        member?.team || "",
+        +admin,
+        ...yamlAdmins,
+      )
+      .all()
+  ).results;
+  const registrationOpen = (await registrationSettings(db, config)).allowRegistration;
+  const visible = rows
+    .filter((r) => {
+      const cfg = config.accounts.users.find((a) => a.username === r.username);
+      return (
+        engine.reachable(body.map, r.x, r.y) &&
+        (registrationOpen || cfg || r.provisioned) &&
+        (r.team || (r.managed ? r.role : cfg?.role) === "admin")
+      );
+    })
+    .slice(0, 100);
+  const position = r => ({
+    username: r.username, x: r.x, y: r.y,
+    ...(r.offset_x || r.offset_y ? { offsetX: r.offset_x, offsetY: r.offset_y } : {}),
+  });
+  if (motionOnly) return reply({ positions: visible.map(r => ({
+    ...position(r),
+    ...(isDanceEmote(r.emoji) ? { danceMs: r.expires_at - now, danceEmoji: r.emoji } : {}),
+  })) });
+  const players = visible.map((r) => {
+    const teammate = !!member && r.team === member.team;
+    const cfg = config.accounts.users.find((a) => a.username === r.username);
+    return {
+      ...position(r),
+      role:
+        (r.managed ? r.role : cfg?.role) === "admin" ? "admin" : "student",
+      hero: r.managed ? r.hero : cfg?.hero || r.hero,
+      teammate,
+      team: r.team || null,
+      ...(labels && r.team_name && teamPolicy(social.teamFeatures, admin || teammate).names
+        ? { teamName: r.team_name } : {}),
+      crowned: crowned(r.team, teammate),
+      ...(r.emoji ? { emote: { emoji: r.emoji, remainingMs: r.expires_at - now } } : {}),
+    };
+  });
+  return reply({
+    visibility: setting.visibility,
+    players,
+    truncated: rows.length > 100,
+    ...social,
+  });
+}
+
+async function presenceDetails({db, config, catalog, u, admin, member, now, themeRevision}) {
   const features = await teamFeatures(db, config);
   const standings = features.scores || features.everyone.scores
     ? await sharedTeamStandings(db, config) : new Map();
@@ -124,97 +243,16 @@ export async function handlePresence(
     notifications: await notificationStats(db,u),
     challengeSolves,
     gameRevision: `${themeRevision}:${currentCatalog.revision}:${settings.revision}:${[...milestones].join(",")}:${completions.map((r) => `${r.challenge}=${r.points}@${r.user}`).join(",")}:${JSON.stringify(hints.map(h => [h.challenge, h.hint, h.cost]))}:${JSON.stringify(submitted)}:${closed.join(",")}`,
-    self: { teammate: !!member, crowned: crowned(member?.team, true) },
+    self: {
+      teammate: !!member,
+      crowned: crowned(member?.team, true),
+      // A solve is shared, but only its original solver gets personal credit.
+      personalScore: completions.reduce((sum, r) => r.user === u.id ? sum + r.points : sum, 0),
+      ...(member && features.scores ? { teamScore: standings.get(member.team)?.score ?? 0 } : {}),
+    },
     teamFeatures: features,
     ...(await messageStats(db, features, member?.team, u.id, admin, config)),
     scoreboard: await scoreboardSettings(db),
   };
-  if (setting.visibility === "off")
-    return reply({
-      visibility: "off",
-      players: [],
-      truncated: false,
-      ...social,
-    });
-  // Keep one recent position per account; stationary explorers refresh less often.
-  await db
-    .prepare(
-      "INSERT INTO player_presence(user,map,x,y,theme_revision,updated_at) SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM team_members m JOIN teams t ON t.id=m.team WHERE m.user=? AND t.disabled=1) AND COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)<>'off' ON CONFLICT(user) DO UPDATE SET map=excluded.map,x=excluded.x,y=excluded.y,theme_revision=excluded.theme_revision,updated_at=excluded.updated_at WHERE player_presence.map<>excluded.map OR player_presence.x<>excluded.x OR player_presence.y<>excluded.y OR player_presence.theme_revision<>excluded.theme_revision OR player_presence.updated_at<?",
-    )
-    .bind(
-      u.id,
-      body.map,
-      body.x,
-      body.y,
-      themeRevision,
-      now,
-      u.id,
-      fallback,
-      now - 9000,
-    )
-    .run();
-  if (body.emote !== undefined) {
-    await db.prepare(
-      "INSERT INTO player_emotes(user,emoji,expires_at) SELECT user,?,? FROM player_presence WHERE user=? ON CONFLICT(user) DO UPDATE SET emoji=excluded.emoji,expires_at=excluded.expires_at",
-    ).bind(body.emote, now + EMOTE_DURATION_MS, u.id).run();
-  }
-  const yamlAdmins = config.accounts.users
-    .filter((a) => a.role === "admin")
-    .map((a) => a.username);
-  const rows = (
-    await db
-      .prepare(
-        `SELECT p.user,p.x,p.y,s.username,s.hero,s.managed,s.role,s.provisioned,m.team,e.emoji,e.expires_at FROM player_presence p JOIN students s ON s.id=p.user LEFT JOIN team_members m ON m.user=s.id LEFT JOIN player_emotes e ON e.user=p.user AND e.expires_at>?
- WHERE p.map=? AND p.theme_revision=? AND p.updated_at>? AND p.user<>? AND s.disabled=0 AND NOT EXISTS(SELECT 1 FROM teams t WHERE t.id=m.team AND t.disabled=1)
- AND EXISTS(SELECT 1 FROM sessions WHERE sessions.user=s.id AND expires>?)
- AND (COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)='all' OR (COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)='team' AND (m.team=? OR ?=1 OR (s.managed=1 AND s.role='admin') OR (s.managed=0 AND s.username IN (${yamlAdmins.map(() => "?").join(",") || "NULL"})))))
- ORDER BY p.updated_at DESC,s.username LIMIT 101`,
-      )
-      .bind(
-        now,
-        body.map,
-        themeRevision,
-        now - 20000,
-        u.id,
-        now,
-        fallback,
-        fallback,
-        member?.team || "",
-        +admin,
-        ...yamlAdmins,
-      )
-      .all()
-  ).results;
-  const registrationOpen = (await registrationSettings(db, config)).allowRegistration;
-  const players = rows
-    .filter((r) => {
-      const cfg = config.accounts.users.find((a) => a.username === r.username);
-      return (
-        engine.reachable(body.map, r.x, r.y) &&
-        (registrationOpen || cfg || r.provisioned) &&
-        (r.team || (r.managed ? r.role : cfg?.role) === "admin")
-      );
-    })
-    .slice(0, 100)
-    .map((r) => {
-      const cfg = config.accounts.users.find((a) => a.username === r.username);
-      return {
-        username: r.username,
-        role:
-          (r.managed ? r.role : cfg?.role) === "admin" ? "admin" : "student",
-        hero: r.managed ? r.hero : cfg?.hero || r.hero,
-        x: r.x,
-        y: r.y,
-        teammate: !!member && r.team === member.team,
-        team: r.team || null,
-        crowned: crowned(r.team, !!member && r.team === member.team),
-        ...(r.emoji ? { emote: { emoji: r.emoji, remainingMs: r.expires_at - now } } : {}),
-      };
-    });
-  return reply({
-    visibility: setting.visibility,
-    players,
-    truncated: rows.length > 100,
-    ...social,
-  });
+  return {social, crowned};
 }

@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { advanceWalk, walkInput, WALK_SPEED, RUN_SPEED } from "../lib/free-movement.mjs";
+import { createWorld } from "../lib/world-data.mjs";
+
+const free = () => false;
+const enter = (place, dx, dy) => ({ ...place, pos: { x: place.pos.x + dx, y: place.pos.y + dy } });
+const origin = { map: "hall", pos: { x: 0, y: 0 } };
+const east = { dx: 1, dy: 0, turn: 0, run: false };
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+function walk(input, frames, dt, solid = free, cross = enter, place = origin) {
+  let state = { point: place.pos, place };
+  for (let i = 0; i < frames && !state.stop; i++)
+    state = advanceWalk(state.point, state.place, input, dt, solid, cross);
+  return state;
+}
+
+test("walking and Shift-running cover consistent distances on diagonals at different frame rates", () => {
+  for (const rate of [15, 30, 60, 120]) {
+    for (const run of [false, true]) {
+      const { point, place } = walk({ ...east, dy: -1, run }, rate, 1 / rate);
+      close(Math.hypot(point.x, point.y), run ? RUN_SPEED : WALK_SPEED);
+      close(point.x, -point.y);
+      assert.equal(place.pos.x, Math.round(point.x));
+      assert.equal(place.pos.y, Math.round(point.y));
+    }
+  }
+});
+
+test("movement keeps partial steps, honors camera turns and stops without snapping", () => {
+  const input = walkInput();
+  input.press("w");
+  input.press("shift");
+  const first = walk(input.read(1), 3, 1 / 60);
+  close(first.point.x, -RUN_SPEED / 20);
+  assert.equal(first.place, origin);
+  input.clear();
+  assert.deepEqual(advanceWalk(first.point, origin, input.read(0), 0.1, free, enter).point, first.point);
+});
+
+test("running slides along blocked cells and cannot cut through diagonal corners", () => {
+  const input = { ...east, dy: 1, run: true };
+  const slide = walk(input, 10, 0.1, x => x === 1);
+  assert.ok(slide.point.x > 0.2 && slide.point.x < 0.27);
+  assert.ok(slide.point.y > 3);
+  const corner = walk(input, 10, 0.1, (x, y) => x === 1 && y === 0 || y === 1 && x === 0);
+  assert.equal(corner.place, origin);
+  assert.ok(corner.point.x < 0.27 && corner.point.y < 0.27);
+});
+
+test("crossing a locked transport stops once, and unlocked travel resets to the destination spawn", () => {
+  const world = createWorld({
+    startMap: "hall", buildings: [], entities: [], transports: [
+      { id: "gate", map: "hall", location: { x: 1, y: 0 }, to: "lab", lock: { type: "key", color: "blue" } }
+    ],
+    maps: ["hall", "lab"].map(id => ({ id, spawn: { x: 0, y: 0 }, obstacles: [],
+      bounds: { left: 0, top: 0, right: 4, bottom: 4 } }))
+  });
+  const run = { ...east, run: true };
+  let tries = 0;
+  const locked = walk(run, 10, 0.1, free, (place, dx, dy) => {
+    tries++;
+    return world.step(place, dx, dy);
+  });
+  assert.equal(tries, 1);
+  assert.equal(locked.place, origin);
+  assert.ok(locked.point.x < 0.5);
+  const crossed = walk(run, 10, 0.1, free, (place, dx, dy) => world.step(place, dx, dy, ["gate"]));
+  assert.equal(crossed.place.map, "lab");
+  assert.deepEqual(crossed.point, { x: 0, y: 0 });
+  assert.equal(crossed.place.travel[0].transportId, "gate");
+});
+
+test("short taps register once and releasing Shift while walking restores normal speed", () => {
+  const input = walkInput();
+  input.press("d");
+  input.release("d");
+  assert.equal(input.read(0).dx, 1);
+  assert.equal(input.read(0).dx, 0);
+  input.press("arrowup");
+  input.press("shift");
+  assert.equal(input.read(0).run, true);
+  input.release("shift");
+  assert.deepEqual(input.read(0), { dx: 0, dy: -1, run: false, turn: 0 });
+});

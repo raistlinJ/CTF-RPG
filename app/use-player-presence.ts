@@ -1,23 +1,32 @@
 "use client";
 import { startPolling } from "@/lib/adaptive-poll.mjs";
 import type { TeamFeatures } from "./team-panel";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { emptyMessageInbox, receiveMessages, readMessages } from "@/lib/message-inbox.mjs";
-import { EMOTE_DURATION_MS, isPlayerEmote } from "@/lib/player-emotes.mjs";
+import { DANCE_EMOTE, EMOTE_DURATION_MS, isDanceEmote, isPlayerEmote, isPresenceEmote } from "@/lib/player-emotes.mjs";
 import { EMOJI_COMBO_DURATION_MS, EMOJI_COMBO_WINDOW_MS } from "@/lib/emoji-combos.mjs";
 import type { EmojiComboEffect } from "./emoji-combo-effects";
 import type { PlayerEmote } from "./player-emotes";
 import type { SentTeamEmoji, TeamEmojiEvent } from "./team-emoji-effects";
 export type ChallengeSolve = { id: string; map: string; x: number; y: number; count: number };
 export type SolveShine = ChallengeSolve & { key: string };
+type SelfPresence = {
+  teammate: boolean;
+  crowned: boolean;
+  personalScore?: number;
+  teamScore?: number;
+};
 export type NearbyPlayer = {
   username: string;
   hero: string;
   role: "admin" | "student";
   x: number;
   y: number;
+  offsetX?: number;
+  offsetY?: number;
   teammate: boolean;
   team: string | null;
+  teamName?: string;
   crowned: boolean;
   emote?: PlayerEmote;
 };
@@ -27,6 +36,7 @@ export function usePlayerPresence(
   map: string,
   pos: { x: number; y: number },
   themeRevision: number | undefined,
+  immersive = false,
   readMessagesAt = 0,
   onEmojiCombo?: (kind: EmojiComboEffect["kind"]) => void,
 ) {
@@ -35,7 +45,14 @@ export function usePlayerPresence(
   const [selfEmote, setSelfEmote] = useState<(PlayerEmote & { username: string }) | undefined>();
   const pendingEmote = useRef<PlayerEmote | null>(null);
   const refreshPresence = useRef<(() => void) | null>(null);
-  useEffect(() => { refreshPresence.current?.(); }, [map]);
+  const sendMovement = useRef<(() => void) | null>(null);
+  useEffect(() => { refreshPresence.current?.(); }, [map, immersive]);
+  const precise = useRef<{ tile: typeof pos; offsetX: number; offsetY: number } | null>(null);
+  function reportPosition(tile: typeof pos, x: number, y: number) {
+    const offset = (v: number) => Math.max(-499, Math.min(499, Math.round(v * 1000)));
+    precise.current = { tile, offsetX: offset(x - tile.x), offsetY: offset(y - tile.y) };
+    sendMovement.current?.();
+  }
   const seenTeamEmojis = useRef(new Map<string, number>());
   const seenCombos = useRef(new Map<string, number>());
   const [teamEmojiState, setTeamEmojiState] = useState<{ username?: string; events: TeamEmojiEvent[]; combos: EmojiComboEffect[] }>({ events: [], combos: [] });
@@ -54,13 +71,13 @@ export function usePlayerPresence(
     const timer = setTimeout(() => setTeamEmojiState(previous => ({ ...previous, events: previous.events.filter(event => event.expiresAt > Date.now()), combos: previous.combos.filter(combo => combo.expiresAt > Date.now()) })), Math.max(0, nextExpiry - Date.now()));
     return () => clearTimeout(timer);
   }, [teamEmojiState]);
-  function sendEmote(emoji: string) {
-    if (!username || !enabled || themeRevision === undefined || !isPlayerEmote(emoji)) return;
+  const sendEmote = useCallback((emoji: string) => {
+    if (!username || !enabled || themeRevision === undefined || !isPresenceEmote(emoji)) return;
     const emote = { emoji, expiresAt: Date.now() + EMOTE_DURATION_MS };
     pendingEmote.current = emote;
     setSelfEmote({ ...emote, username });
     refreshPresence.current?.();
-  }
+  }, [username, enabled, themeRevision]);
   useEffect(() => {
     if (!selfEmote) return;
     const timer = setTimeout(() => setSelfEmote(undefined), Math.max(0, selfEmote.expiresAt - Date.now()));
@@ -79,7 +96,7 @@ export function usePlayerPresence(
       map: string;
       players: NearbyPlayer[];
     }>({ map, players: [] }),
-    [self, setSelf] = useState({ teammate: false, crowned: false }),
+    [self, setSelf] = useState<SelfPresence>({ teammate: false, crowned: false }),
     [visibility, setVisibility] = useState("team"),
     [features, setFeatures] = useState<TeamFeatures>({
       names: true,
@@ -90,8 +107,11 @@ export function usePlayerPresence(
     }),
     [latestMessageAt, setLatestMessageAt] = useState(0),
     [status, setStatus] = useState("");
-  const current = useRef({ map, pos, themeRevision, readMessagesAt });
-  current.current = { map, pos, themeRevision, readMessagesAt };
+  const current = useRef({ map, pos, themeRevision, readMessagesAt, immersive });
+  useLayoutEffect(() => {
+    current.current = { map, pos, themeRevision, readMessagesAt, immersive };
+    if (!immersive) precise.current = null;
+  }, [map, pos, themeRevision, readMessagesAt, immersive]);
   useEffect(() => { setInbox(state => readMessages(state, readMessagesAt)); }, [readMessagesAt]);
   useEffect(() => {
     pendingEmote.current = null;
@@ -109,18 +129,30 @@ export function usePlayerPresence(
     setSolveShines([]);
     setChallengeSolves([]);
     let live = true;
+    let roster: NearbyPlayer[] = [];
+    let fullAt = 0, lastRequest = 0, activeUntil = 0;
+    let movementTimer: ReturnType<typeof setTimeout> | undefined;
+    let hiddenPlayers = false, reconnecting = false;
     function leave() {
+      fullAt = 0;
+      clearTimeout(movementTimer);
       void fetch("/api/presence", { method: "DELETE", keepalive: true }).catch(
         () => {},
       );
     }
     async function update(signal: AbortSignal) {
+      clearTimeout(movementTimer);
+      lastRequest = performance.now();
       const sent = current.current;
+      const offset = precise.current?.tile === sent.pos ? precise.current : null;
+      const motionOnly = sent.immersive && lastRequest < fullAt && !pendingEmote.current;
       const emote = pendingEmote.current;
       const r = await fetch("/api/presence", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(motionOnly ? { motionOnly: true } : sent.immersive && { playerLabels: true }),
+          ...(sent.immersive && offset && { offsetX: offset.offsetX, offsetY: offset.offsetY }),
           map: sent.map,
           x: sent.pos.x,
           y: sent.pos.y,
@@ -130,6 +162,7 @@ export function usePlayerPresence(
         signal,
       });
       const d = (await r.json()) as {
+        positions?: (Pick<NearbyPlayer, "username" | "x" | "y" | "offsetX" | "offsetY"> & { danceMs?: number; danceEmoji?: string })[];
         themeRevision?: number;
         gameRevision: string;
         challengeSolves: ChallengeSolve[];
@@ -143,12 +176,48 @@ export function usePlayerPresence(
         receivedCount: number;
         notifications: {unread:number;latestAt:number;historyVersion?:string};
         scoreboard: { visibility: "admins" | "all"; mode: string };
-        self: { teammate: boolean; crowned: boolean };
+        self: SelfPresence;
       };
       if (r.status === 409 && d.themeRevision !== undefined && d.themeRevision !== sent.themeRevision) { window.location.reload(); return; }
       if (!r.ok) throw Error();
       if (pendingEmote.current === emote) pendingEmote.current = null;
       if (live && !signal.aborted && !document.hidden && current.current.map === sent.map) {
+        reconnecting = false;
+        if (d.positions) {
+          // Never invent metadata for newcomers. Remove departed players immediately
+          // and request a full roster when someone joins.
+          const positions = new Map(d.positions.map(p => [p.username, p]));
+          let moved = false, checkProgress = false;
+          const updated = roster.flatMap(p => {
+            const target = positions.get(p.username);
+            if (!target) return [];
+            const { danceMs, danceEmoji = DANCE_EMOTE, ...location } = target;
+            // Match an ongoing dance by its deadline, so polling doesn't restart it.
+            let emote = p.emote;
+            if (danceMs) {
+              const expiresAt = Date.now() + Math.min(danceMs, EMOTE_DURATION_MS);
+              // Check shared progress promptly when a teammate starts spinning.
+              // A manual dance alone never creates a solve celebration.
+              if (p.teammate && danceEmoji === DANCE_EMOTE && emote?.emoji !== DANCE_EMOTE)
+                checkProgress = true;
+              if (emote?.emoji !== danceEmoji || Math.abs(emote.expiresAt - expiresAt) > 150)
+                emote = { emoji: danceEmoji, expiresAt };
+            } else if (isDanceEmote(emote?.emoji)) emote = undefined;
+            if (emote === p.emote && p.x === target.x && p.y === target.y &&
+                p.offsetX === target.offsetX && p.offsetY === target.offsetY) return [p];
+            moved = true;
+            return [{ ...p, ...location, offsetX: target.offsetX, offsetY: target.offsetY, emote }];
+          });
+          if (moved || updated.length !== roster.length) {
+            activeUntil = performance.now() + 1400;
+            roster = updated;
+            setSnapshot({ map: sent.map, players: roster });
+          }
+          if (checkProgress || positions.size !== updated.length) refreshPresence.current?.();
+          return;
+        }
+        fullAt = performance.now() + 3000;
+        hiddenPlayers = d.visibility === "off";
         const counts = d.challengeSolves || [];
         setChallengeSolves(counts);
         setGameRevision(d.gameRevision);
@@ -174,10 +243,11 @@ export function usePlayerPresence(
         });
         if (freshEmojis.length || freshCombos.length) setTeamEmojiState(previous => ({ username, events: [...(previous.username === username ? previous.events : []), ...freshEmojis], combos: [...(previous.username === username ? previous.combos : []), ...freshCombos] }));
         for (const combo of freshCombos) comboListener.current?.(combo.kind);
-        setSnapshot({ map: sent.map, players: d.players.map(player => ({
+        roster = d.players.map(player => ({
           ...player,
           emote: player.emote ? { emoji: player.emote.emoji, expiresAt: receivedAt + Math.min(EMOTE_DURATION_MS, player.emote.remainingMs) } : undefined,
-        })) });
+        }));
+        setSnapshot({ map: sent.map, players: roster });
         setVisibility(d.visibility);
         setSelf(d.self);
         setFeatures(d.teamFeatures);
@@ -192,20 +262,41 @@ export function usePlayerPresence(
     }
     const poller = startPolling(update, {
       interval: 3000,
+      nextInterval: () => {
+        if (!current.current.immersive || hiddenPlayers) return 3000;
+        const now = performance.now();
+        const delay = now < activeUntil ? 85 : roster.length ? 220 : 850;
+        return Math.min(delay, Math.max(0, fullAt - now));
+      },
       onHidden: leave,
       onError: () => {
         if (live && !document.hidden) {
+          reconnecting = true;
+          fullAt = 0;
           setSnapshot({ map: current.current.map, players: [] });
           setSelf(previous => ({ ...previous, crowned: false }));
           setStatus("Player visibility is reconnecting…");
         }
       },
     });
-    refreshPresence.current = poller.refresh;
+    refreshPresence.current = () => {
+      fullAt = 0;
+      poller.refresh();
+    };
+    sendMovement.current = () => {
+      if (hiddenPlayers || reconnecting) return;
+      const now = performance.now();
+      activeUntil = now + 1400;
+      // Coalesce rapid key changes. The poller serializes requests even on slow links.
+      clearTimeout(movementTimer);
+      movementTimer = setTimeout(poller.refresh, Math.max(0, lastRequest + 70 - now));
+    };
     window.addEventListener("pagehide", leave);
     return () => {
       live = false;
       refreshPresence.current = null;
+      sendMovement.current = null;
+      clearTimeout(movementTimer);
       poller.stop();
       clearTimeout(shineTimer);
       window.removeEventListener("pagehide", leave);
@@ -213,6 +304,7 @@ export function usePlayerPresence(
     };
   }, [username, enabled, themeRevision]);
   return {
+    reportPosition,
     emojiCombos: enabled && teamEmojiState.username === username ? teamEmojiState.combos : [],
     teamEmojis: enabled && teamEmojiState.username === username ? teamEmojiState.events : [],
     sentTeamEmoji,

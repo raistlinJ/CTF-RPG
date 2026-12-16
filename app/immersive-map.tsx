@@ -2,7 +2,9 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { CameraCompass, type CompassHandle } from "@/lib/camera-compass";
 import { createWorld, activeWorld } from "@/lib/world-data.mjs";
+import { PlayerLabels, positionPlayerLabels } from "./player-labels";
 import type { NearbyPlayer } from "./use-player-presence";
+import type { useFreeMovement } from "./use-free-movement";
 import type { EntitySummary } from "@/lib/non-player-entities";
 
 export type ScenePlan = {
@@ -17,9 +19,9 @@ type Props = {
   scene: ScenePlan;
   designs: Record<string, unknown>;
   playerId: string;
+  dance?: NearbyPlayer["emote"];
   pos: { x: number; y: number };
   players: NearbyPlayer[];
-  crowned: boolean;
   challenges: {
     id: string;
     map: string;
@@ -29,8 +31,7 @@ type Props = {
   }[];
   entities: EntitySummary[];
   solved: string[];
-  onTurn: (turn: number) => void;
-  onMove: (dx: number, dy: number) => void;
+  movement: ReturnType<typeof useFreeMovement>;
   onPlayer: (p: NearbyPlayer) => void;
   onError: () => void;
 };
@@ -39,6 +40,7 @@ type Props = {
 // stay in Game, so switching views cannot change a player's progress.
 export default function ImmersiveMap(props: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const labels = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   const compass = useRef<CompassHandle>(null);
   type Runtime = ReturnType<typeof import("@/lib/scene-renderer.mjs").renderRoom>;
@@ -47,7 +49,7 @@ export default function ImmersiveMap(props: Props) {
   useLayoutEffect(() => {
     latest.current = props;
   });
-  const { scene, pos, players, crowned } = props;
+  const { scene, pos, players, dance } = props;
   // Enter searches the map after switching views instead of reactivating the toggle.
   useEffect(() => {
     canvas.current?.focus({ preventScroll: true });
@@ -69,7 +71,6 @@ export default function ImmersiveMap(props: Props) {
   });
   useEffect(() => {
     let live = true;
-    if (!lastView.current) latest.current.onTurn(0);
     void import("@/lib/scene-renderer.mjs")
       .then(({ renderRoom }) => {
         if (!live || !canvas.current) return;
@@ -81,10 +82,11 @@ export default function ImmersiveMap(props: Props) {
           walk: true,
           initialView: lastView.current,
           snapEnabled: compass.current?.enabled,
+          freeMove: (...args: Parameters<Props["movement"]["frame"]>) => latest.current.movement.frame(...args),
           onTurn: (turn: number, yaw: number) => {
-            latest.current.onTurn(turn);
             compass.current?.update(turn, yaw);
           },
+          onPlayerLabels: (anchors: Parameters<typeof positionPlayerLabels>[1]) => positionPlayerLabels(labels.current, anchors),
           onPlayer: (name: string) => {
             const player = latest.current.players.find((p) => p.username === name);
             if (player) latest.current.onPlayer(player);
@@ -92,7 +94,7 @@ export default function ImmersiveMap(props: Props) {
           onError: () => latest.current.onError(),
         });
         runtime.current = renderer;
-        renderer.player(latest.current.pos, latest.current.players, latest.current.crowned);
+        renderer.player(latest.current.pos, latest.current.players, latest.current.dance);
       })
       .catch(() => {
         if (live) latest.current.onError();
@@ -105,15 +107,16 @@ export default function ImmersiveMap(props: Props) {
     };
   }, [scene, layout]);
   useLayoutEffect(() => {
-    runtime.current?.player(pos, players, crowned);
-  }, [pos, players, crowned]);
+    runtime.current?.player(pos, players, dance);
+  }, [pos, players, dance]);
   return (
     <div className="world immersive-map">
       <canvas
         ref={canvas}
         tabIndex={0}
-        aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD and press Enter to search."
+        aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD, hold Shift to run and press Enter to search."
       />
+      <PlayerLabels ref={labels} players={players} onPlayer={props.onPlayer} />
       <CameraCompass
         ref={compass}
         onToggle={(enabled) => {
@@ -123,26 +126,30 @@ export default function ImmersiveMap(props: Props) {
       />
       <div className="immersive-keys">
         {[
-          [0, -1, "↑"],
-          [-1, 0, "←"],
-          [0, 1, "↓"],
-          [1, 0, "→"],
-        ].map(([x, y, label]) => (
+          ["w", "↑"], ["a", "←"], ["s", "↓"], ["d", "→"],
+        ].map(([key, label]) => (
           <button
             key={label}
             type="button"
             aria-label={`Move ${label}`}
-            onClick={() => {
-              canvas.current?.focus({ preventScroll: true });
-              props.onMove(+x, +y);
+            onPointerDown={event => {
+              event.preventDefault();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              props.movement.input.press(key);
             }}
+            onLostPointerCapture={() => props.movement.input.release(key)}
+            onKeyDown={event => {
+              if (event.key === " " || event.key === "Enter") props.movement.input.press(key);
+            }}
+            onKeyUp={() => props.movement.input.release(key)}
+            onBlur={() => props.movement.input.release(key)}
           >
             {label}
           </button>
         ))}
       </div>
       <span className="immersive-label">
-        Drag to look · Scroll to zoom · {pos.x}, {pos.y}
+        WASD to move · Shift to run · Drag to look · Scroll to zoom · B to dance
       </span>
     </div>
   );

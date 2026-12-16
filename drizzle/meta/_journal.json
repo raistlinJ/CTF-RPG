@@ -260,6 +260,13 @@
       "when": 1797285600000,
       "tag": "0036_hint_purchase_time",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797447600000,
+      "tag": "0037_presence_offsets",
+      "breakpoints": true
     }
   ]
 }

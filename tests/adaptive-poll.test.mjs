@@ -40,3 +40,21 @@ test('request deadlines abort hung fetches and hidden tabs do not start initial 
   f.visible(false);await f.tick(2000);assert.equal(requests,0);
   f.visible(true);await f.tick();await f.tick(1000);assert.equal(aborted,true);assert.equal(requests,1);f.poller.stop();
 });
+
+test('a live poll can switch cadence while keeping the regular failure backoff', async () => {
+  let calls = 0, delay = 10;
+  const f = fixture(async () => {
+    if (++calls === 3) throw Error("offline");
+  }, { nextInterval: () => delay });
+  await f.tick(0);
+  delay = 40;
+  await f.tick(10);
+  assert.equal(calls, 2);
+  await f.tick(40);
+  assert.equal(calls, 3);
+  await f.tick(199);
+  assert.equal(calls, 3);
+  await f.tick(1);
+  assert.equal(calls, 4);
+  f.poller.stop();
+});

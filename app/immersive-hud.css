@@ -1,0 +1,333 @@
+/* Keep the world behind the HUD, and all of it below portalled game dialogs. */
+body:has(.game-page.in-world) { overflow: hidden; }
+.game-page.in-world {
+  --edge: clamp(14px, 2vw, 28px);
+  --top: max(var(--edge), env(safe-area-inset-top));
+  --bottom: max(var(--edge), env(safe-area-inset-bottom));
+  --glass: rgba(9, 23, 35, .88);
+  --line: 1px solid #c0ebf139;
+  --mint: #8ef2d1;
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  color: #f3fbff;
+}
+.in-world .game-layout { display: block; margin: 0; padding: 0; max-width: none; }
+.in-world .world.immersive-map {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+}
+.in-world .immersive-map canvas { width: 100%; height: 100%; outline: none; }
+.in-world .immersive-map::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(#020f225c, transparent 23%, transparent 75%, #010e2066);
+}
+.in-world .player-header .brand, .in-world .player-header .edition, .in-world .team-banner, .in-world .region-pill,
+.in-world .view-mode button[aria-pressed=true], .in-world .avatar-marker-legend { display: none; }
+
+.in-world :is(.play-heading, .hud-profile, .camera-compass, .view-mode button, .map-actions button, .hud-notice),
+.game-page.in-world .player-header {
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  border: var(--line);
+  border-radius: 14px;
+  box-shadow: 0 5px 22px #00101f40, inset 0 1px #ffffff0c;
+}
+.in-world :is(.play-heading,.player-header,.view-mode,.world-footer,.hud-profile,.hud-notice,.play-column > .error,.audio-error) {
+  position: absolute;
+  z-index: 3;
+  margin: 0;
+}
+.in-world .play-heading {
+  top: var(--top);
+  left: var(--edge);
+  max-width: min(42%, 370px);
+  padding: 13px 18px;
+  pointer-events: none;
+}
+.in-world .play-heading small, .hud-location, .hud-location span, .hud-stats > *, .hud-solved b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.in-world .play-heading small {
+  color: var(--mint);
+  font: 700 10px/1.3 var(--app-font);
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.in-world .play-heading h1 {
+  margin: 4px 0 7px;
+  font: 600 clamp(20px,2vw,27px)/1.15 var(--app-font);
+  letter-spacing: -.035em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hud-location { color: #cee0ec; font: 500 12px/1.3 var(--app-font); gap: 10px; }
+.hud-location span:first-child {
+  font-variant-numeric: tabular-nums;
+  border-right: 1px solid #95c4db66;
+  padding-right: 10px;
+  white-space: nowrap;
+}
+.game-page.in-world header.player-header {
+  top: var(--top);
+  right: var(--edge);
+  min-height: 0;
+  height: auto;
+  padding: 5px;
+  width: auto;
+  gap: 0;
+}
+.game-page.in-world .player-header .header-right {
+  display: flex;
+  gap: 1px;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+.in-world .player-header .header-right > :is(button,a) {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 37px;
+  height: 37px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  color: #e3f2f8;
+  background: transparent;
+}
+.in-world .header-right svg { width: 18px; height: 18px; }
+.in-world .player-header .header-right button.hud-dance:disabled {
+  color: #09252c;
+  background: var(--mint);
+  opacity: 1;
+  cursor: default;
+}
+.in-world .header-right :is(.notification-count,.message-unread-count) {
+  position: absolute;
+  right: -2px;
+  top: -3px;
+  font-size: 10px;
+  min-width: 16px;
+  padding: 1px 3px;
+  line-height: 14px;
+}
+.in-world .camera-compass { top: calc(var(--top) + 60px); right: var(--edge); }
+.in-world .view-mode { right: calc(var(--edge) + 146px); top: calc(var(--top) + 60px); }
+.in-world .view-mode button { height: 44px; color: #f3f8fb; font-weight: 600; }
+.in-world .hud-profile {
+  --action-space: 385px;
+  bottom: var(--bottom);
+  left: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 12px 16px;
+  text-align: left;
+  max-width: calc(100% - 2 * var(--edge) - var(--action-space));
+  min-width: 0;
+}
+.hud-book { color: var(--mint); }
+.hud-profile > span { display: grid; gap: 4px; }
+.hud-profile > span:first-of-type { min-width: 0; max-width: min(16vw, 215px); }
+.hud-profile b, .hud-profile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hud-profile b { font-size: 14px; line-height: 1.25; }
+.hud-profile small { color: #c1d6e1; font-size: 12px; line-height: 1.3; }
+.hud-stats, .hud-solved {
+  flex: none;
+  padding-left: 13px;
+  border-left: 1px solid #9cbbcc55;
+  font-variant-numeric: tabular-nums;
+}
+.hud-stats b { color: #ffda87; font-size: 13px; }
+.hud-stats .hud-team-score { color: var(--mint); }
+.hud-stats b span { margin-left: auto; padding-left: 5px; }
+.hud-solved { justify-items: center; }
+.in-world .world-footer { right: var(--edge); bottom: var(--bottom); padding: 0; }
+.in-world .map-actions button { height: 52px; padding: 0 16px; font-weight: 600; color: white; }
+.in-world .map-actions button:last-child { color: #09252c; background: var(--mint); }
+.in-world .map-actions button svg { width: 19px; height: 19px; }
+.in-world .map-actions kbd { background: #ffffff10; font-size: 11px; }
+.in-world .map-actions button:last-child kbd { color: inherit; border-color: #123e4155; }
+.in-world .player-header .header-right > :is(button,a):hover, .in-world .hud-profile:hover,
+.in-world .map-actions button:first-child:hover, .in-world .view-mode button:hover { background: #213e50; }
+.in-world .map-actions button:last-child:hover { background: #baffdf; }
+.in-world .immersive-label {
+  top: auto;
+  left: 50%;
+  bottom: var(--bottom);
+  transform: translateX(-50%);
+  color: #e0eef7;
+  white-space: nowrap;
+  z-index: 1;
+}
+.in-world .immersive-keys { display: none; }
+.hud-journal { width: min(460px,94vw); max-height: 85dvh; overflow: auto; }
+.hud-journal > p { font-size: 14px; color: #c0d9e5; line-height: 1.5; }
+.in-world :is(.hud-notice, .play-column > .error, .audio-error) {
+  left: 50%;
+  bottom: calc(var(--bottom) + 90px);
+  transform: translateX(-50%);
+  max-width: min(530px, 90vw);
+  width: max-content;
+  padding: 12px 18px;
+  color: white;
+  font-size: 14px;
+  text-align: center;
+}
+.in-world .hud-notice { pointer-events: none; }
+/* Leave the center of the camera clear for the victory dance. */
+.in-world .solve-celebration-card {
+  top: calc(var(--top) + 58px);
+  padding: 9px 44px 9px 13px;
+  border-radius: 14px;
+  gap: 10px;
+}
+.in-world .solve-celebration-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  align-items: center;
+}
+.in-world .solve-celebration-card h2 { font-size: 16px; margin: 0; }
+.in-world .solve-celebration-card p {
+  grid-column: 1;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.in-world .solve-celebration-points {
+  grid-area: 1 / 2 / 3 / 3;
+  margin: 0;
+  padding: 5px 9px;
+}
+.in-world .solve-celebration-points strong { font-size: 22px; }
+.in-world .solve-celebration-emblem { width: 36px; height: 36px; }
+.in-world .solve-celebration-emblem svg { width: 20px; height: 20px; }
+.in-world .solve-celebration-kicker, .in-world .solve-celebration-points span { display: none; }
+@media (max-height: 410px), (max-width: 600px) {
+  .in-world .solve-celebration-card { top: var(--top); }
+  .in-world .solve-celebration-emblem { display: none; }
+}
+.in-world :is(.play-column > .error,.audio-error) { background: #641930; z-index: 4; }
+@media (max-width: 1250px) {
+  .in-world .immersive-label { display: none; }
+}
+@media (pointer: coarse) {
+  .in-world .immersive-keys { display: grid; bottom: calc(var(--bottom) + 75px); left: var(--edge); z-index: 2; }
+  .in-world .hud-profile > .hud-leader { left: auto; right: 0; }
+  .in-world .immersive-keys button { background: var(--glass); min-height: 40px; padding: 0; font-size: 19px; }
+  .in-world .map-actions kbd, .in-world .immersive-label { display: none; }
+}
+@media (max-width: 800px), (max-height: 500px) {
+  .game-page.in-world { --edge: 10px; }
+  .in-world .map-actions button { height: 44px; padding: 0 11px; font-size: 13px; }
+  .in-world .map-actions { gap: 6px; }
+  .in-world .map-actions kbd, .hud-book, .in-world .play-heading small { display: none; }
+  .in-world .hud-profile { --action-space: 270px; padding: 8px 10px; gap: 9px; }
+  .hud-stats, .hud-solved { padding-left: 9px; }
+  .in-world .play-heading { padding: 9px 12px; }
+  .in-world .play-heading h1 { margin-top: 0; font-size: 18px; }
+}
+@media (max-width: 600px) {
+  .in-world .play-heading { top: calc(var(--top) + 55px); max-width: calc(100% - 168px); }
+  .in-world .camera-compass { top: calc(var(--top) + 55px); }
+  .hud-location { font-size: 11px; gap: 6px; }
+  .hud-location span:first-child { padding-right: 6px; }
+  .in-world .view-mode { right: var(--edge); top: calc(var(--top) + 105px); }
+  .in-world .view-mode button { height: 36px; }
+  .game-page.in-world header.player-header { padding: 3px; }
+  .in-world .player-header .header-right > :is(button,a) { width: min(10vw, 37px); }
+  .in-world .hud-profile { --action-space: 0px; bottom: calc(var(--bottom) + 52px); }
+  .hud-profile > span:first-of-type { max-width: 42vw; }
+  .in-world .world-footer { left: var(--edge); }
+  .in-world .map-actions { margin: 0; width: 100%; }
+  .in-world .map-actions button { flex: 1; justify-content: center; }
+  .in-world .immersive-keys { bottom: calc(var(--bottom) + 120px); }
+  .in-world .hud-notice { bottom: calc(var(--bottom) + 117px); }
+}
+
+.in-world .immersive-keys button { touch-action: none; user-select: none; }
+.in-world .immersive-map canvas.over-player,
+.in-world .immersive-map .player-label {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2L5 21 10 15 18 13Z' fill='white' stroke='%230b222e' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M15 12h11a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4h-6l-6 4v-4a4 4 0 0 1-4-4v-6a4 4 0 0 1 5-4Z' fill='%238ef2d1' stroke='%230b222e' stroke-width='2'/%3E%3Cpath d='M15 19h.1m5 0h.1m5 0h.1' stroke='%230b222e' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") 2 2, pointer;
+}
+
+.player-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+.player-label {
+  --identity: #ccbaff;
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: auto;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 8px;
+  width: max-content;
+  color: var(--identity);
+  background: #081522eb;
+  border: 1px solid color-mix(in srgb, var(--identity) 70%, transparent);
+  border-radius: 10px;
+  box-shadow: 0 3px 9px #020b1c66;
+  text-align: left;
+}
+.player-label::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  top: 100%;
+  border: 5px solid transparent;
+  border-top-color: var(--identity);
+}
+.player-label.teammate { --identity: #78f5bb; }
+.player-label.instructor { --identity: #83d8ff; }
+.player-label span { display: grid; gap: 2px; }
+.player-label b, .player-label small {
+  max-width: min(170px, 34vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-label b { font: 700 13px/1.15 var(--app-font); color: white; }
+.player-label small { font: 600 11px/1.1 var(--app-font); }
+.player-label.leading { border-color: #ffcf63; }
+.player-label .leader-crown, .hud-leader svg { fill: #ffbe39; color: #ffe59c; }
+.player-label:is(:hover,:focus-visible) { background: #122d40; outline: 2px solid var(--identity); outline-offset: 2px; }
+.hud-profile > .hud-leader {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 0;
+  padding: 5px 9px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffe59c;
+  background: #241c0ef2;
+  border: 1px solid #ffcf6399;
+  border-radius: 8px;
+  font: 700 12px/1.1 var(--app-font);
+  white-space: nowrap;
+}

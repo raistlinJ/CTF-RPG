@@ -1310,7 +1310,7 @@ export function createApi(options) {
     const mutating = !['GET','HEAD'].includes(req.method) && url.pathname !== '/api/presence' && req.headers.get('origin') === url.origin;
     if (mutating) invalidateSharedCache(options.db);
     try {
-      const current = await activeTheme(options.db, options.config);
+      const current = await activeTheme(options.db, options.config, { readOnly: url.pathname === "/api/presence" });
       return await createRequestApi({
         ...options,
         config: {

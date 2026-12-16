@@ -153,6 +153,8 @@ export const playerPresence = sqliteTable(
     map: text("map").notNull(),
     x: integer("x").notNull(),
     y: integer("y").notNull(),
+    offsetX: integer("offset_x").notNull().default(0),
+    offsetY: integer("offset_y").notNull().default(0),
     themeRevision: integer("theme_revision").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

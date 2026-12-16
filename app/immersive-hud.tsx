@@ -1,0 +1,90 @@
+"use client";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BookOpen, Crown, Flag, Maximize, Minimize, Trophy, UsersRound } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import "./immersive-hud.css";
+
+// Fullscreen the document so portals (inventory, challenges, chat) remain visible.
+export function FullscreenToggle() {
+  const [available, setAvailable] = useState(() => !!document.fullscreenEnabled);
+  const [active, setActive] = useState(() => document.fullscreenElement === document.documentElement);
+  const owned = useRef(false);
+  useEffect(() => {
+    function sync() {
+      const fullscreen = document.fullscreenElement === document.documentElement;
+      if (!fullscreen) owned.current = false;
+      setActive(fullscreen);
+    }
+    document.addEventListener("fullscreenchange", sync);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      if (owned.current && document.fullscreenElement === document.documentElement)
+        void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+  if (!available) return null;
+  const label = active ? "Exit fullscreen" : "Enter fullscreen";
+  return <button type="button" aria-label={label} title={label} onClick={async () => {
+    try {
+      if (active) await document.exitFullscreen();
+      else {
+        owned.current = true;
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      owned.current = false;
+      setAvailable(false);
+    }
+    document.querySelector<HTMLCanvasElement>(".immersive-map canvas")?.focus();
+  }}>{active ? <Minimize /> : <Maximize />}</button>;
+}
+
+export function ExpeditionPanel({ immersive, children, personalScore, teamScore, solved, username, team, crowned, notice, complete }: {
+  immersive: boolean; children: ReactNode; personalScore?: number; teamScore?: number; solved: number;
+  username: string; team?: string; crowned: boolean; notice: string; complete: boolean;
+}) {
+  if (!immersive) return <aside>{children}</aside>;
+  return <Dialog>
+    <DialogTrigger className="hud-profile" aria-label="Open expedition journal" aria-describedby="hud-points hud-solved" title="Expedition journal">
+      <BookOpen className="hud-book" size={21}/>
+      <span><b>@{username}</b><small>{team || "Administrator"}</small></span>
+      {crowned && <span className="hud-leader"><Crown size={14} aria-hidden="true" /> Leading team</span>}
+      <span className="hud-stats" id="hud-points">
+        <b title="Points from challenges you solved"><Trophy size={14}/> You <span>{personalScore?.toLocaleString() ?? "…"} pts</span></b>
+        {teamScore !== undefined && (
+          <b className="hud-team-score" title="Team total including bonuses and hint costs">
+            <UsersRound size={14}/> Team <span>{teamScore.toLocaleString()} pts</span>
+          </b>
+        )}
+      </span>
+      <span className="hud-solved" id="hud-solved">
+        <b><Flag size={13}/> {solved}</b>
+        <small>solved</small>
+      </span>
+    </DialogTrigger>
+    <DialogContent className="hud-journal" aria-describedby={undefined}
+      onCloseAutoFocus={event => {
+        event.preventDefault();
+        document.querySelector<HTMLCanvasElement>(".immersive-map canvas")?.focus();
+      }}>
+        <DialogTitle>{complete ? "Expedition complete" : "Expedition journal"}</DialogTitle>
+        {crowned && <p>Your team is leading.</p>}
+        <p>{notice}</p>
+        <p>Move with WASD or the arrow keys. Hold Shift to run. The highlighted square shows where you can interact. Drag to look around and scroll to zoom. Press Enter to search, I for inventory, M for messages or B to dance. Select another player to interact.</p>
+        <aside>{children}</aside>
+    </DialogContent>
+  </Dialog>;
+}
+
+export function ExpeditionNotice({ text }: { text: string }) {
+  const [visible, setVisible] = useState(false);
+  const previous = useRef(text);
+  useEffect(() => {
+    if (previous.current === text) return;
+    previous.current = text;
+    setVisible(true);
+    const timer = setTimeout(() => setVisible(false), 4800);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return visible ? <p className="hud-notice" role="status">{text}</p> : null;
+}

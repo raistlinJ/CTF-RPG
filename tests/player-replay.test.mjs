@@ -88,3 +88,32 @@ test("players sharing a destination retain independent replays until they arrive
   assert.deepEqual(samplePlayerReplay(replays.get("bob"), MOVE_INTERVAL).point, { x: 8, y: 1 });
   for (const replay of replays.values()) assert.deepEqual(samplePlayerReplay(replay, MAX_REPLAY_MS).point, { x: 5, y: 1 });
 });
+
+test("live 3D replays bridge missing steps, retarget mid-stride and snap on warps", () => {
+  let replays = new Map();
+  function receive(x, y, now) {
+    replays = updatePlayerReplays(replays, [player(x, y)], now, (x, y) => x !== 2 || y !== 1, false, true);
+    return replays.get("alice");
+  }
+  receive(1, 1, 0);
+  const walking = receive(3, 1, 50);
+  assert.equal(walking.length, 4);
+  assert.ok(walking.duration <= 320);
+  assert.ok(walking.route.every(p => p.x !== 2 || p.y !== 1));
+  const midway = samplePlayerReplay(walking, 235).point;
+  const retargeted = receive(4, 1, 235);
+  assert.deepEqual(samplePlayerReplay(retargeted, 235).point, midway);
+  assert.deepEqual(samplePlayerReplay(retargeted, 600).point, { x: 4, y: 1 });
+  assert.equal(receive(30, 12, 650).length, 0);
+});
+
+test("only the 3D renderer follows sub-tile motion, including returning to the center", () => {
+  const first = updatePlayerReplays(new Map(), [player(3, 3)], 0, open);
+  const offset = { ...player(3, 3), offsetX: 250, offsetY: -400 };
+  const classic = updatePlayerReplays(first, [offset], 5, open);
+  assert.equal(classic.get("alice"), first.get("alice"));
+  const live = updatePlayerReplays(first, [offset], 5, open, false, true);
+  assert.deepEqual(samplePlayerReplay(live.get("alice"), 200).point, { x: 3.25, y: 2.6 });
+  const centered = updatePlayerReplays(live, [player(3, 3)], 250, open, false, true);
+  assert.deepEqual(samplePlayerReplay(centered.get("alice"), 450).point, { x: 3, y: 3 });
+});
