@@ -267,6 +267,13 @@
       "when": 1797447600000,
       "tag": "0037_presence_offsets",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797451200000,
+      "tag": "0038_nearby_speech",
+      "breakpoints": true
     }
   ]
 }

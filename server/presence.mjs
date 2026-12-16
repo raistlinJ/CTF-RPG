@@ -15,6 +15,8 @@ import { scoreboardSettings } from "./social-controls.mjs";
 import { registrationSettings } from "./registration-settings.mjs";
 import { createWorld } from "../lib/world-data.mjs";
 import { EMOTE_DURATION_MS, isDanceEmote, isPresenceEmote } from "../lib/player-emotes.mjs";
+import { inEarshot, SPEECH_LIMIT, SPEECH_MS, speechText } from "../lib/nearby-chat.mjs";
+import { canMuteOther } from "./personal-mutes.mjs";
 import { teamEmojiActivity } from "./team-emojis.mjs";
 // Read-only presence requests share the reachable tile cache until the map changes.
 const engines = new WeakMap();
@@ -82,14 +84,18 @@ export async function handlePresence(
   const engine = engines.get(theme.world);
   if (body.themeRevision !== themeRevision)
     return reply({ error: "The map changed. Reload the game.", themeRevision }, 409);
+  const speaking = body.say !== undefined;
+  const text = speaking ? speechText(body.say) : "";
+  if (speaking && (typeof body.map !== "string" || !text))
+    return reply({ error: `Enter a message of up to ${SPEECH_LIMIT} characters.` }, 400);
   if (body.emote !== undefined && !isPresenceEmote(body.emote))
     return reply({ error: "Choose a valid emoji reaction." }, 400);
-  if (
+  if (!speaking && (
     typeof body.map !== "string" ||
     !Number.isInteger(body.x) ||
     !Number.isInteger(body.y) ||
     !engine.reachable(body.map, body.x, body.y)
-  )
+  ))
     return reply({ error: "Invalid player position." }, 400);
   // Optional thousandths of a square are visual only. The integer tile remains
   // authoritative for map checks, 2D, interaction range and locked routes.
@@ -108,8 +114,10 @@ export async function handlePresence(
   // Motion packets still pass through the same account, map and visibility filters.
   // Only a full heartbeat needs standings, challenges, notifications and chat.
   const motionOnly = body.motionOnly === true && body.emote === undefined;
+  if (speaking && setting.visibility === "off")
+    return reply({ error: "Nearby chat is off while players are hidden." }, 403);
   if (motionOnly && setting.visibility === "off") return reply({ positions: [] });
-  const { social, crowned } = motionOnly
+  const { social, crowned } = motionOnly || speaking
     ? {}
     : await presenceDetails({db, config, catalog, u, admin, member, now, themeRevision});
   if (setting.visibility === "off")
@@ -119,46 +127,61 @@ export async function handlePresence(
       truncated: false,
       ...social,
     });
-  // Keep one recent position per account; stationary explorers refresh less often.
-  await db
-    .prepare(
-      "INSERT INTO player_presence(user,map,x,y,offset_x,offset_y,theme_revision,updated_at) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM team_members m JOIN teams t ON t.id=m.team WHERE m.user=? AND t.disabled=1) AND COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)<>'off' ON CONFLICT(user) DO UPDATE SET map=excluded.map,x=excluded.x,y=excluded.y,offset_x=excluded.offset_x,offset_y=excluded.offset_y,theme_revision=excluded.theme_revision,updated_at=excluded.updated_at WHERE player_presence.map<>excluded.map OR player_presence.x<>excluded.x OR player_presence.y<>excluded.y OR player_presence.offset_x<>excluded.offset_x OR player_presence.offset_y<>excluded.offset_y OR player_presence.theme_revision<>excluded.theme_revision OR player_presence.updated_at<?",
-    )
-    .bind(
-      u.id,
-      body.map,
-      body.x,
-      body.y,
-      offsetX,
-      offsetY,
-      themeRevision,
-      now,
-      u.id,
-      fallback,
-      now - 9000,
-    )
-    .run();
-  if (body.emote !== undefined) {
-    await db.prepare(
-      "INSERT INTO player_emotes(user,emoji,expires_at) SELECT user,?,? FROM player_presence WHERE user=? ON CONFLICT(user) DO UPDATE SET emoji=excluded.emoji,expires_at=excluded.expires_at",
-    ).bind(body.emote, now + EMOTE_DURATION_MS, u.id).run();
+  // A send can only use the last accepted position, never update it.
+  if (!speaking) {
+    // Keep one recent position per account; stationary explorers refresh less often.
+    await db
+      .prepare(
+        "INSERT INTO player_presence(user,map,x,y,offset_x,offset_y,theme_revision,updated_at) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM team_members m JOIN teams t ON t.id=m.team WHERE m.user=? AND t.disabled=1) AND COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)<>'off' ON CONFLICT(user) DO UPDATE SET map=excluded.map,x=excluded.x,y=excluded.y,offset_x=excluded.offset_x,offset_y=excluded.offset_y,theme_revision=excluded.theme_revision,updated_at=excluded.updated_at WHERE player_presence.map<>excluded.map OR player_presence.x<>excluded.x OR player_presence.y<>excluded.y OR player_presence.offset_x<>excluded.offset_x OR player_presence.offset_y<>excluded.offset_y OR player_presence.theme_revision<>excluded.theme_revision OR player_presence.updated_at<?",
+      )
+      .bind(
+        u.id,
+        body.map,
+        body.x,
+        body.y,
+        offsetX,
+        offsetY,
+        themeRevision,
+        now,
+        u.id,
+        fallback,
+        now - 9000,
+      )
+      .run();
+    if (body.emote !== undefined) {
+      await db.prepare(
+        "INSERT INTO player_emotes(user,emoji,expires_at) SELECT user,?,? FROM player_presence WHERE user=? ON CONFLICT(user) DO UPDATE SET emoji=excluded.emoji,expires_at=excluded.expires_at",
+      ).bind(body.emote, now + EMOTE_DURATION_MS, u.id).run();
+    }
   }
   const yamlAdmins = config.accounts.users
     .filter((a) => a.role === "admin")
     .map((a) => a.username);
-  // Team names belong to the 3D roster only, never to the fast motion packets.
-  const labels = !motionOnly && body.playerLabels === true;
+  // Look up personal mute overrides only for active speech. Motion polls can
+  // run several times per second, so keep these lookups in the roster query.
+  const labels = !speaking && !motionOnly && body.playerLabels === true;
+  const chat = !speaking && body.nearbyChat === true;
   const rows = (
     await db
       .prepare(
-        `SELECT p.user,p.x,p.y,p.offset_x,p.offset_y,s.username,s.hero,s.managed,s.role,s.provisioned,m.team,${labels ? "t.name AS team_name," : ""}e.emoji,e.expires_at FROM player_presence p JOIN students s ON s.id=p.user LEFT JOIN team_members m ON m.user=s.id LEFT JOIN teams t ON t.id=m.team LEFT JOIN player_emotes e ON e.user=p.user AND e.expires_at>?
+        `SELECT p.user,p.x,p.y,p.offset_x,p.offset_y,s.username,s.hero,s.managed,s.role,s.provisioned,m.team,${labels ? "t.name AS team_name," : ""}e.emoji,e.expires_at
+ ${chat ? `,c.text AS speech_text,c.created_at AS spoken_at,
+    CASE WHEN c.user IS NOT NULL THEN COALESCE(
+      (SELECT muted FROM personal_chat_mutes WHERE user=? AND target=p.user),
+      (SELECT mute_all FROM personal_chat_settings WHERE user=?),0) END AS personal_mute` : ""}
+ FROM player_presence p JOIN students s ON s.id=p.user LEFT JOIN team_members m ON m.user=s.id LEFT JOIN teams t ON t.id=m.team LEFT JOIN player_emotes e ON e.user=p.user AND e.expires_at>?
+ ${chat ? `LEFT JOIN player_speech c ON c.user=p.user AND c.map=p.map AND c.theme_revision=p.theme_revision
+   AND c.created_at>? AND s.muted=0 AND COALESCE(t.muted,0)=0
+   AND EXISTS(SELECT 1 FROM json_each(c.audience) WHERE value=?)` : ""}
  WHERE p.map=? AND p.theme_revision=? AND p.updated_at>? AND p.user<>? AND s.disabled=0 AND COALESCE(t.disabled,0)=0
  AND EXISTS(SELECT 1 FROM sessions WHERE sessions.user=s.id AND expires>?)
  AND (COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)='all' OR (COALESCE((SELECT visibility FROM presence_settings WHERE id='active'),?)='team' AND (m.team=? OR ?=1 OR (s.managed=1 AND s.role='admin') OR (s.managed=0 AND s.username IN (${yamlAdmins.map(() => "?").join(",") || "NULL"})))))
  ORDER BY p.updated_at DESC,s.username LIMIT 101`,
       )
       .bind(
+        ...(chat ? [u.id, u.id] : []),
         now,
+        ...(chat ? [now - SPEECH_MS, u.id] : []),
         body.map,
         themeRevision,
         now - 20000,
@@ -183,7 +206,26 @@ export async function handlePresence(
       );
     })
     .slice(0, 100);
+  const internal = r => admin || (member && member.team === r.team) ||
+    (r.managed ? r.role === "admin" : yamlAdmins.includes(r.username));
+
+  if (speaking) return sendSpeech({
+    db, config, u, admin, engine, map: body.map, themeRevision, now, text,
+    visibility: setting.visibility, visible, internal,
+  });
+
+  // Recheck range and permissions on both motion packets and full heartbeats.
+  const speakers = visible.filter(r => r.speech_text && withinRange(body, r));
+  if (speakers.length) {
+    const features = social?.teamFeatures ?? await teamFeatures(db, config);
+    for (const r of speakers) {
+      if (r.personal_mute && canMuteOther(config, member?.team, r)) continue;
+      if (teamPolicy(features, internal(r)).messaging)
+        r.speech = { id: r.spoken_at, text: r.speech_text, remainingMs: r.spoken_at + SPEECH_MS - now };
+    }
+  }
   const position = r => ({
+    ...(r.speech ? { speech: r.speech } : {}),
     username: r.username, x: r.x, y: r.y,
     ...(r.offset_x || r.offset_y ? { offsetX: r.offset_x, offsetY: r.offset_y } : {}),
   });
@@ -217,6 +259,37 @@ export async function handlePresence(
     truncated: rows.length > 100,
     ...social,
   });
+}
+
+function withinRange(origin, row) {
+  return inEarshot(origin, { x: row.x, y: row.y, offsetX: row.offset_x, offsetY: row.offset_y });
+}
+
+async function sendSpeech({db, config, u, admin, engine, map, themeRevision, now, text, visibility, visible, internal}) {
+  const sender = await db.prepare(`SELECT p.x,p.y,p.offset_x AS offsetX,p.offset_y AS offsetY,
+    s.muted,t.muted AS team_muted FROM player_presence p JOIN students s ON s.id=p.user
+    LEFT JOIN team_members m ON m.user=s.id LEFT JOIN teams t ON t.id=m.team
+    WHERE p.user=? AND p.map=? AND p.theme_revision=? AND p.updated_at>? AND s.disabled=0 AND COALESCE(t.disabled,0)=0`)
+    .bind(u.id, map, themeRevision, now - 20000).first();
+  if (!sender || !engine.reachable(map, sender.x, sender.y))
+    return reply({ error: "Wait for your location to update and try again." }, 409);
+  if (sender.muted || sender.team_muted)
+    return reply({ error: "Your account or team is muted." }, 403);
+  const features = await teamFeatures(db, config);
+  if (!features.messaging && (admin || visibility !== "all" || !features.everyone.messaging))
+    return reply({ error: "Nearby chat is turned off." }, 403);
+  // Freeze the audience so walking up later cannot reveal a conversation.
+  const audience = visible.filter(r => withinRange(sender, r) && teamPolicy(features, internal(r)).messaging)
+    .map(r => r.user);
+  await db.prepare("DELETE FROM player_speech WHERE created_at<=?").bind(now - SPEECH_MS).run();
+  const result = await db.prepare(`INSERT INTO player_speech(user,map,theme_revision,text,audience,created_at)
+    SELECT user,map,theme_revision,?,?,? FROM player_presence WHERE user=? AND map=? AND theme_revision=?
+    ON CONFLICT(user) DO UPDATE SET map=excluded.map,theme_revision=excluded.theme_revision,
+    text=excluded.text,audience=excluded.audience,created_at=excluded.created_at WHERE player_speech.created_at<=?`)
+    .bind(text, JSON.stringify(audience), now, u.id, map, themeRevision, now - 1500).run();
+  if (!(result.meta?.changes ?? result.changes))
+    return reply({ error: "Wait a moment before sending another message." }, 429);
+  return reply({ speech: { id: now, text, remainingMs: SPEECH_MS } });
 }
 
 async function presenceDetails({db, config, catalog, u, admin, member, now, themeRevision}) {

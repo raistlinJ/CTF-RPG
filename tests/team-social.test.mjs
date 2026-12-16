@@ -591,3 +591,88 @@ test("HUD separates personal solves from shared points, hint costs and team gift
     assert.equal(hidden.crowned, false);
   } finally { s.sqlite.close(); }
 });
+
+test("nearby speech captures the audience at send time and rechecks distance and expiry on both polls", async t => {
+  const s = setup();
+  t.after(() => s.sqlite.close());
+  s.sqlite.exec("DROP TABLE player_speech");
+  s.sqlite.exec(readFileSync("drizzle/0038_nearby_speech.sql", "utf8"));
+  const { admin, a, mate, b, outsider } = await prepare(s);
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  await admin("/api/admin/presence", { visibility: "all", revision: 0 });
+  const path = "/api/presence";
+  const here = { map: "town", x: 18, y: 20, themeRevision: 0, nearbyChat: true };
+  const send = { map: "town", themeRevision: 0, say: "  Hi\nthere! " };
+  const near = { ...here, x: 13, motionOnly: true };
+  const far = { ...near, offsetX: -1 };
+  const alice = result => (result.data.positions ?? result.data.players).find(p => p.username === "alice");
+  assert.equal((await a(path, send)).status, 409);
+  await a(path, here);
+  await mate(path, near);
+  await b(path, far);
+  await outsider(path, { ...here, map: "castle", x: 20, y: 23 });
+  assert.equal((await a(path, { ...send, say: "   " })).status, 400);
+  assert.equal((await a(path, { ...send, say: "a".repeat(121) })).status, 400);
+  assert.equal((await a(path, { ...send, themeRevision: 1 })).status, 409);
+  const sent = await a(path, { ...send, x: 13, y: 20, username: "bobby" });
+  assert.equal(sent.status, 200);
+  assert.equal(sent.data.speech.text, "Hi there!");
+  assert.equal((await a(path, send)).status, 429);
+  assert.deepEqual(alice(await mate(path, near)).speech, sent.data.speech);
+  assert.equal(alice(await mate(path, far)).speech, undefined);
+  assert.equal(alice(await b(path, here)).speech, undefined);
+  assert.equal(alice(await outsider(path, here)).speech, undefined);
+  assert.equal(alice(await mate(path, { ...here, nearbyChat: false })).speech, undefined);
+  now += 2000;
+  assert.equal(alice(await mate(path, here)).speech.remainingMs, 6000);
+  const next = await a(path, { ...send, say: "Next" });
+  assert.equal(alice(await b(path, near)).speech.text, "Next");
+  assert.notEqual(next.data.speech.id, sent.data.speech.id);
+  now += 8000;
+  assert.equal(alice(await b(path, near)).speech, undefined);
+  assert.equal(alice(await mate(path, here)).speech, undefined);
+  await a(path, send);
+  await a(path, undefined, "DELETE");
+  assert.equal(s.sqlite.prepare("SELECT count(*) AS n FROM player_speech").get().n, 0);
+});
+
+test("nearby speech respects visibility, messaging scopes, personal mutes and moderator mutes", async t => {
+  const s = setup();
+  t.after(() => s.sqlite.close());
+  const { admin, a, mate, b, outsider, ta } = await prepare(s);
+  const path = "/api/presence";
+  const here = { map: "town", x: 18, y: 20, themeRevision: 0, nearbyChat: true, motionOnly: true };
+  const send = { map: "town", themeRevision: 0, say: "Hi" };
+  const hear = async user => (await user(path, here)).data.positions.find(p => p.username === "alice")?.speech?.text;
+  await admin("/api/admin/presence", { visibility: "all", revision: 0 });
+  for (const user of [a, mate, b, outsider]) await user(path, here);
+  await a(path, send);
+  assert.equal(await hear(b), "Hi");
+  assert.equal((await b("/api/chat-mutes", { action: "set", username: "alice", muted: true, revision: 0 })).status, 200);
+  assert.equal(await hear(b), undefined);
+  assert.equal(await hear(outsider), "Hi");
+  const settings = (await admin("/api/admin/team-social")).data;
+  const teamOnly = (await admin("/api/admin/team-social", {
+    ...settings, everyone: { ...settings.everyone, messaging: false },
+  })).data;
+  assert.equal(await hear(outsider), undefined);
+  assert.equal(await hear(mate), "Hi");
+  s.sqlite.prepare("UPDATE teams SET muted=1 WHERE id=?").run(ta.id);
+  assert.equal(await hear(mate), undefined);
+  assert.equal((await a(path, send)).status, 403);
+  s.sqlite.prepare("UPDATE teams SET muted=0 WHERE id=?").run(ta.id);
+  s.sqlite.exec("UPDATE students SET muted=1 WHERE username='alice'");
+  assert.equal((await a(path, send)).status, 403);
+  s.sqlite.exec("UPDATE students SET muted=0 WHERE username='alice'");
+  await admin("/api/admin/team-social", { ...teamOnly, messaging: false });
+  assert.equal(await hear(mate), undefined);
+  assert.equal((await a(path, send)).status, 403);
+  await admin("/api/admin/team-social", { ...settings, revision: 2 });
+  await admin("/api/admin/presence", { visibility: "team", revision: 1 });
+  assert.equal(await hear(mate), "Hi");
+  assert.equal(await hear(outsider), undefined);
+  await admin("/api/admin/presence", { visibility: "off", revision: 2 });
+  assert.equal((await a(path, send)).status, 403);
+  assert.equal(await hear(mate), undefined);
+});

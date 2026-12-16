@@ -9,6 +9,7 @@ import { useHeldMovement } from "./use-held-movement";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 import TeamPanel from "./team-panel";
 import { ExpeditionNotice, ExpeditionPanel, FullscreenToggle, ReactionPicker } from "./immersive-hud";
+import { NearbyChat } from "./nearby-chat";
 import ImmersiveMap, { type ScenePlan } from "./immersive-map";
 import { useConversationInbox } from "./use-conversation-inbox";
 import AdminWarp from "./admin-warp";
@@ -1185,7 +1186,7 @@ export default function Game() {
           "input,textarea,select,[contenteditable=true]",
         ) ||
         active ||
-        document.querySelector('[role="dialog"]') ||
+        document.querySelector('[role="dialog"],dialog[open]') ||
         teamPanelOpen ||
         playerTile
       )
@@ -1411,6 +1412,7 @@ export default function Game() {
         y: pos.y,
         team: team?.id || null,
         emote: presence.selfEmote,
+        speech: presence.selfSpeech,
         ...presence.self,
       }
     : undefined;
@@ -1704,6 +1706,9 @@ export default function Game() {
                     <><Users size={14}/>{presence.players.length} {presence.visibility === "team" ? "teammate" : "other player"}{presence.players.length === 1 ? "" : "s"}</>)}</span>
                 </div>}
               </div>
+              {inWorld && presence.visibility !== "off" &&
+                (presence.features.messaging || (!canAdmin && presence.visibility === "all" && presence.features.everyone.messaging)) &&
+                <NearbyChat key={map} say={presence.say} />}
               <span className="region-pill">
                 {config?.theme.badge === "cpu" ? (
                   <Cpu size={16} />

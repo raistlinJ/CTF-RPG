@@ -171,6 +171,15 @@ export const presenceSettings = sqliteTable("presence_settings", {
   visibility: text("visibility").notNull(),
   revision: integer("revision").notNull(),
 });
+export const playerSpeech = sqliteTable("player_speech", {
+  user: text("user").primaryKey().references(() => playerPresence.user, { onDelete: "cascade" }),
+  map: text("map").notNull(),
+  themeRevision: integer("theme_revision").notNull(),
+  text: text("text").notNull(),
+  audience: text("audience").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
 export const playerEmotes = sqliteTable("player_emotes", {
   user: text("user").primaryKey().references(() => playerPresence.user, { onDelete: "cascade" }),
   emoji: text("emoji").notNull(),

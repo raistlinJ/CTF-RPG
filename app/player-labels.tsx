@@ -6,7 +6,7 @@ import { isPlayerEmote } from "@/lib/player-emotes.mjs";
 import { PlayerEmoteBubble, type PlayerEmote } from "./player-emotes";
 import type { TeamEmojiEvent } from "./team-emoji-effects";
 import type { NearbyPlayer } from "./use-player-presence";
-import type { Ref } from "react";
+import { useEffect, useState, type Ref } from "react";
 
 type Anchors = Map<string, { x: number; y: number; distance: number }>;
 
@@ -21,7 +21,7 @@ export function positionPlayerLabels(layer: HTMLDivElement | null, anchors: Anch
     const point = anchors.get(username);
     return point ? [{
       username, x: point.x * width, y: point.y * height, distance: point.distance,
-      width: tag.offsetWidth, height: tag.offsetHeight,
+      width: tag.offsetWidth, height: tag.offsetHeight, speaking: !!tag.querySelector(".player-speech"),
     }] : [];
   });
   const positions = new Map(placePlayerLabels(labels, width).map(p => [p.username, p]));
@@ -31,6 +31,20 @@ export function positionPlayerLabels(layer: HTMLDivElement | null, anchors: Anch
     if (position) tag.style.transform =
       `translate3d(${Math.round(position.left)}px, ${Math.round(position.bottom)}px, 0) translateY(-100%)`;
   }
+}
+
+// Expire independently of network updates, including during a stalled poll.
+function SpeechBubble({ player }: { player: NearbyPlayer }) {
+  const [expired, setExpired] = useState(false);
+  const speech = player.speech;
+  useEffect(() => {
+    if (!speech) return;
+    const timer = setTimeout(() => setExpired(true), Math.max(0, speech.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [speech]);
+  if (!speech || expired) return null;
+  return <span className="player-speech" role="status" dir="auto"
+    aria-label={`${player.username} says ${speech.text}`}>{speech.text}</span>;
 }
 
 export function PlayerLabels({ ref, players, self, events, onPlayer }: {
@@ -48,7 +62,11 @@ export function PlayerLabels({ ref, players, self, events, onPlayer }: {
     const message = messages.get(player.username);
     const reaction = isPlayerEmote(player.emote?.emoji) ? player.emote : undefined;
     const emote = message && (!reaction || message.expiresAt > reaction.expiresAt) ? message : reaction;
-    return emote && <PlayerEmoteBubble key={emote.expiresAt} username={player.username} emote={emote} />;
+    if (!emote && !player.speech) return null;
+    return <>
+      {player.speech && <SpeechBubble key={player.speech.id} player={player} />}
+      {emote && <PlayerEmoteBubble key={emote.expiresAt} username={player.username} emote={emote} />}
+    </>;
   }
   const own = self && bubble(self);
   return <div className="player-labels" ref={ref} role="group" aria-label="Players in view">

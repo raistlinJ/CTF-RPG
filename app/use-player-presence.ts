@@ -1,4 +1,5 @@
 "use client";
+import { receiveSpeech } from "@/lib/nearby-chat.mjs";
 import { startPolling } from "@/lib/adaptive-poll.mjs";
 import type { TeamFeatures } from "./team-panel";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -10,6 +11,8 @@ import type { PlayerEmote } from "./player-emotes";
 import type { SentTeamEmoji, TeamEmojiEvent } from "./team-emoji-effects";
 export type ChallengeSolve = { id: string; map: string; x: number; y: number; count: number };
 export type SolveShine = ChallengeSolve & { key: string };
+type TimedSpeech = { id: number; text: string; remainingMs: number };
+type PlayerSpeech = { id: number; text: string; expiresAt: number };
 type TimedEmote = { emoji: string; remainingMs: number };
 type SelfPresence = {
   teammate: boolean;
@@ -30,6 +33,7 @@ export type NearbyPlayer = {
   teamName?: string;
   crowned: boolean;
   emote?: PlayerEmote;
+  speech?: PlayerSpeech;
 };
 export function usePlayerPresence(
   username: string | undefined,
@@ -43,6 +47,28 @@ export function usePlayerPresence(
 ) {
   const comboListener = useRef(onEmojiCombo);
   useEffect(() => { comboListener.current = onEmojiCombo; }, [onEmojiCombo]);
+  const [spoken, setSpoken] = useState<{ username: string; map: string; speech: PlayerSpeech }>();
+  async function say(text: string) {
+    if (!username || !enabled || !immersive || themeRevision === undefined) return "Chat is unavailable.";
+    try {
+      const response = await fetch("/api/presence", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ map, themeRevision, say: text }),
+      });
+      const result = await response.json() as { speech?: TimedSpeech; error?: string };
+      if (!response.ok) return result.error || "Could not send. Try again.";
+      const speech = receiveSpeech(undefined, result.speech, Date.now());
+      if (speech) setSpoken({ username, map, speech });
+    } catch {
+      return "Connection lost. Try again.";
+    }
+  }
+  useEffect(() => {
+    if (!spoken) return;
+    const timer = setTimeout(() => setSpoken(undefined), Math.max(0, spoken.speech.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [spoken]);
   const [selfEmote, setSelfEmote] = useState<(PlayerEmote & { username: string }) | undefined>();
   const pendingEmote = useRef<PlayerEmote | null>(null);
   const refreshPresence = useRef<(() => void) | null>(null);
@@ -152,6 +178,7 @@ export function usePlayerPresence(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(sent.immersive && { nearbyChat: true }),
           ...(motionOnly ? { motionOnly: true } : sent.immersive && { playerLabels: true }),
           ...(sent.immersive && offset && { offsetX: offset.offsetX, offsetY: offset.offsetY }),
           map: sent.map,
@@ -164,12 +191,12 @@ export function usePlayerPresence(
       });
       const d = (await r.json()) as {
         positions?: (Pick<NearbyPlayer, "username" | "x" | "y" | "offsetX" | "offsetY"> & {
-          danceMs?: number; danceEmoji?: string; emote?: TimedEmote;
+          danceMs?: number; danceEmoji?: string; emote?: TimedEmote; speech?: TimedSpeech;
         })[];
         themeRevision?: number;
         gameRevision: string;
         challengeSolves: ChallengeSolve[];
-        players: (Omit<NearbyPlayer, "emote"> & { emote?: TimedEmote })[];
+        players: (Omit<NearbyPlayer, "emote" | "speech"> & { emote?: TimedEmote; speech?: TimedSpeech })[];
         teamEmojis?: (Omit<TeamEmojiEvent, "expiresAt"> & { remainingMs: number })[];
         emojiCombos?: (Omit<EmojiComboEffect, "expiresAt"> & { remainingMs: number })[];
         visibility: string;
@@ -195,16 +222,17 @@ export function usePlayerPresence(
           const updated = roster.flatMap(p => {
             const target = positions.get(p.username);
             if (!target) return [];
-            const { danceMs, danceEmoji = DANCE_EMOTE, emote: reaction, ...location } = target;
+            const { danceMs, danceEmoji = DANCE_EMOTE, emote: reaction, speech: incoming, ...location } = target;
+            const speech = receiveSpeech(p.speech, incoming, receivedAt);
             const emote = presenceEmote(p.emote,
               danceMs ? { emoji: danceEmoji, remainingMs: danceMs } : reaction, receivedAt);
             // A nearby spin may signal a new shared solve.
             if (p.teammate && emote?.emoji === DANCE_EMOTE && p.emote?.emoji !== DANCE_EMOTE)
               checkProgress = true;
-            if (emote === p.emote && p.x === target.x && p.y === target.y &&
+            if (speech === p.speech && emote === p.emote && p.x === target.x && p.y === target.y &&
                 p.offsetX === target.offsetX && p.offsetY === target.offsetY) return [p];
             moved = true;
-            return [{ ...p, ...location, offsetX: target.offsetX, offsetY: target.offsetY, emote }];
+            return [{ ...p, ...location, offsetX: target.offsetX, offsetY: target.offsetY, emote, speech }];
           });
           if (moved || updated.length !== roster.length) {
             activeUntil = performance.now() + 1400;
@@ -240,10 +268,11 @@ export function usePlayerPresence(
         });
         if (freshEmojis.length || freshCombos.length) setTeamEmojiState(previous => ({ username, events: [...(previous.username === username ? previous.events : []), ...freshEmojis], combos: [...(previous.username === username ? previous.combos : []), ...freshCombos] }));
         for (const combo of freshCombos) comboListener.current?.(combo.kind);
-        const prior = new Map(roster.map(player => [player.username, player.emote]));
+        const prior = new Map(roster.map(player => [player.username, player]));
         roster = d.players.map(player => ({
           ...player,
-          emote: presenceEmote(prior.get(player.username), player.emote, receivedAt),
+          emote: presenceEmote(prior.get(player.username)?.emote, player.emote, receivedAt),
+          speech: receiveSpeech(prior.get(player.username)?.speech, player.speech, receivedAt),
         }));
         setSnapshot({ map: sent.map, players: roster });
         setVisibility(d.visibility);
@@ -303,6 +332,8 @@ export function usePlayerPresence(
   }, [username, enabled, themeRevision]);
   return {
     reportPosition,
+    say,
+    selfSpeech: immersive && spoken?.username === username && spoken?.map === map ? spoken.speech : undefined,
     emojiCombos: enabled && teamEmojiState.username === username ? teamEmojiState.combos : [],
     teamEmojis: enabled && teamEmojiState.username === username ? teamEmojiState.events : [],
     sentTeamEmoji,

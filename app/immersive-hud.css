@@ -302,10 +302,10 @@ body:has(.game-page.in-world) { overflow: hidden; }
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 1;
   overflow: hidden;
 }
 .player-tag {
+  z-index: 1;
   position: absolute;
   top: 0;
   left: 0;
@@ -331,7 +331,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
 }
 /* In a short viewport, keep the reaction clear of the compass and toolbar. */
 @media (max-height: 540px) {
-  .player-tag:has(.player-label) .player-emote-bubble {
+  .player-tag:not(:has(.player-speech)):has(.player-label) .player-emote-bubble {
     position: absolute;
     left: 4px;
     top: 5px;
@@ -343,7 +343,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
   }
   .player-tag:has(.player-label) .player-emote-bubble::after,
   .player-tag .player-emote-bubble + .player-label > svg:first-child { display: none; }
-  .player-tag .player-emote-bubble + .player-label { padding-left: 42px; }
+  .player-tag:not(:has(.player-speech)) .player-emote-bubble + .player-label { padding-left: 42px; }
 }
 .player-label {
   --identity: #ccbaff;
@@ -398,4 +398,114 @@ body:has(.game-page.in-world) { overflow: hidden; }
   border-radius: 8px;
   font: 700 12px/1.1 var(--app-font);
   white-space: nowrap;
+}
+
+.in-world .nearby-launch, .in-world .nearby-composer {
+  pointer-events: auto;
+  background: var(--glass);
+  border: var(--line);
+  border-radius: 13px;
+  box-shadow: 0 5px 22px #00101f40;
+  color: var(--mint);
+  font: 600 13px/1.3 var(--app-font);
+}
+.in-world .nearby-launch {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  min-height: 40px;
+  white-space: nowrap;
+}
+.nearby-launch kbd { font-size: 11px; color: #ebf8ff; }
+.in-world .nearby-launch:hover, .nearby-heading button:hover { background: #213e50; }
+.in-world .nearby-composer {
+  width: min(500px, 100% - 2 * var(--edge));
+  margin: auto auto var(--bottom);
+  background: #091723f7;
+  padding: 8px 12px 12px;
+  text-align: left;
+}
+.nearby-composer::backdrop { background: linear-gradient(transparent 65%, #051522aa); }
+.nearby-heading, .nearby-entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nearby-composer button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  border: none;
+  color: #dcebf5;
+  background: transparent;
+}
+.nearby-heading button { margin-left: auto; }
+.nearby-composer span { color: #bbcfde; font: 500 12px/1.2 var(--app-font); }
+.nearby-entry { border: 1px solid #7394a6; border-radius: 11px; padding: 4px; }
+.nearby-entry:focus-within { border-color: var(--mint); }
+.nearby-entry input {
+  background: transparent;
+  border: none;
+  outline: none;
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  color: white;
+  font: 500 16px/1.3 var(--app-font);
+}
+.nearby-entry input::placeholder { color: #abc1cf; }
+.nearby-entry button { background: var(--mint); color: #09252c; }
+.nearby-entry button:disabled { opacity: .55; }
+.nearby-composer p { color: #ffb8a7; margin: 10px 0 0; }
+.in-world:has(.nearby-composer[open]) :is(.world-footer,.hud-profile,.immersive-label,.immersive-keys,.nearby-launch) { visibility: hidden; }
+@media (pointer: coarse), (max-width: 600px) {
+  .nearby-launch kbd { display: none; }
+}
+/* Speech stays legible as players pass behind the translucent toolbar. */
+.player-tag:has(.player-speech) { z-index: 4; }
+.player-speech {
+  position: relative;
+  max-width: min(240px, 65vw);
+  padding: 8px 13px;
+  color: #102333;
+  background: #f6fbff;
+  box-shadow: 0 3px 12px #00152e55;
+  border-radius: 14px;
+  font: 600 14px/1.35 var(--app-font);
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.player-tag[data-anchor=""] .player-speech { background: #abf8da; }
+.player-speech::after {
+  content: "";
+  position: absolute;
+  top: calc(100% - 6px);
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: inherit;
+}
+@media (max-height: 540px) {
+  .player-speech { max-width: clamp(168px, 23vw, 290px); font-size: 12px; padding: 5px 10px; }
+  .player-tag:has(.player-speech + .player-emote-bubble + .player-label) {
+    grid-template-columns: auto auto;
+    align-items: center;
+    column-gap: 4px;
+  }
+  .player-speech { grid-column: 1 / -1; }
+  .player-tag .player-speech + .player-emote-bubble:has(+ .player-label) {
+    justify-self: end;
+    font-size: 21px;
+    padding: 3px;
+    animation: none;
+  }
+  .player-tag .player-speech ~ .player-label { justify-self: start; }
 }

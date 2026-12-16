@@ -1,6 +1,13 @@
 import { effectiveAccount } from './passwords.mjs';
 const reply = (data, status = 200) => Response.json(data, {status, headers:{'Cache-Control':'no-store'}});
 
+// Callers exclude the viewer before checking another player's mute eligibility.
+export function canMuteOther(config, viewerTeam, row) {
+  if (viewerTeam && row.team === viewerTeam) return false;
+  const account = effectiveAccount(row, config.accounts?.users.find(a => a.username === row.username), config);
+  return account.role !== 'admin' && row.username !== config.admin?.protectedUsername;
+}
+
 export async function personalMuteContext(db, config, viewer, senderIds = []) {
   const settings = await db.prepare('SELECT mute_all,revision FROM personal_chat_settings WHERE user=?').bind(viewer).first();
   const overrides = (await db.prepare('SELECT target,muted FROM personal_chat_mutes WHERE user=?').bind(viewer).all()).results;
@@ -10,9 +17,7 @@ export async function personalMuteContext(db, config, viewer, senderIds = []) {
   const rules = new Map(overrides.map(row => [row.target,!!row.muted]));
   function canMute(target) {
     const row = people.get(target);
-    if (!row || target === viewer || (own?.team && row.team === own.team)) return false;
-    const account = effectiveAccount(row, config.accounts?.users.find(a => a.username === row.username), config);
-    return account.role !== 'admin' && row.username !== config.admin?.protectedUsername;
+    return !!row && target !== viewer && canMuteOther(config, own?.team, row);
   }
   return {
     canMute,

@@ -31,3 +31,11 @@ test("crowded spawn labels have bounded stacking and do not overflow the top edg
   assert.equal(placePlayerLabels(crowd, 500).length, 4);
   assert.equal(placePlayerLabels([label("cam", 50, 12)], 500).length, 0);
 });
+
+test("incoming speech gets space before nearby names and stays on screen", () => {
+  const crowd = Array.from({length: 10}, (_, i) => label(String(i), 120, 100, i));
+  const speaker = { ...label("distant", 120, 85, 12), width: 200, height: 96, speaking: true };
+  const [first] = placePlayerLabels([...crowd, speaker], 320);
+  assert.equal(first.username, "distant");
+  assert.ok(first.top > 0);
+});
