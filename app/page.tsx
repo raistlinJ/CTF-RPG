@@ -1707,9 +1707,6 @@ export default function Game() {
                     <><Users size={14}/>{presence.players.length} {presence.visibility === "team" ? "teammate" : "other player"}{presence.players.length === 1 ? "" : "s"}</>)}</span>
                 </div>}
               </div>
-              {inWorld && presence.visibility !== "off" &&
-                (presence.features.messaging || (!canAdmin && presence.visibility === "all" && presence.features.everyone.messaging)) &&
-                <NearbyChat key={map} say={presence.say} onTyping={presence.reportTyping} />}
               <span className="region-pill">
                 {config?.theme.badge === "cpu" ? (
                   <Cpu size={16} />
@@ -1849,6 +1846,12 @@ export default function Game() {
               </div>
             )}
           </div>
+          {inWorld && selfPlayer && presence.visibility !== "off" &&
+            (presence.features.messaging || (!canAdmin && presence.visibility === "all" && presence.features.everyone.messaging)) &&
+            <NearbyChat key={JSON.stringify([user.username, team?.id, map, config?.themeRevision,
+              presence.visibility, presence.features.messaging, presence.features.everyone.messaging])}
+              say={presence.say} onTyping={presence.reportTyping} players={presence.players}
+              self={selfPlayer} mutes={personalMutes.settings} />}
           <ExpeditionPanel immersive={showing3D} username={user.username} team={team?.name} crowned={presence.self.crowned}
             personalScore={presence.self.personalScore} teamScore={presence.self.teamScore}
             solved={solved.length} notice={notice} complete={expeditionComplete}>

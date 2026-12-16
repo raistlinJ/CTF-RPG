@@ -3,8 +3,14 @@
 import { MessageCircle, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CHAT_RADIUS, SPEECH_LIMIT, TYPING_IDLE_MS, speechText } from "@/lib/nearby-chat.mjs";
+import type { NearbyPlayer } from "./use-player-presence";
+import type { PersonalMutes } from "./personal-mutes";
+import { NearbyHistory } from "./nearby-history";
 
-export function NearbyChat({ say, onTyping }: {
+export function NearbyChat({ say, onTyping, players, self, mutes }: {
+  players: NearbyPlayer[];
+  self: NearbyPlayer;
+  mutes: PersonalMutes["settings"];
   say: (text: string) => Promise<string | undefined>;
   onTyping: (active: boolean) => void;
 }) {
@@ -50,9 +56,7 @@ export function NearbyChat({ say, onTyping }: {
   }, []);
 
   return <>
-    <button type="button" className="nearby-launch" onClick={open} aria-keyshortcuts="T" aria-haspopup="dialog">
-      <MessageCircle size={17} /> Nearby chat <kbd>T</kbd>
-    </button>
+    <NearbyHistory players={players} self={self} mutes={mutes} open={open} />
     <dialog className="nearby-composer" ref={dialog} aria-label="Nearby chat"
       onClose={() => {
         typing(false);

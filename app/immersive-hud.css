@@ -400,7 +400,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
   white-space: nowrap;
 }
 
-.in-world .nearby-launch, .in-world .nearby-composer {
+.in-world .nearby-feed, .in-world .nearby-composer {
   pointer-events: auto;
   background: var(--glass);
   border: var(--line);
@@ -409,19 +409,110 @@ body:has(.game-page.in-world) { overflow: hidden; }
   color: var(--mint);
   font: 600 13px/1.3 var(--app-font);
 }
-.in-world .nearby-launch {
+.in-world .nearby-feed {
+  --lift: 74px;
+  --crown: 0px;
+  --controls: 0px;
   position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
+  z-index: 5;
+  left: var(--edge);
+  bottom: calc(var(--bottom) + var(--lift) + var(--crown) + var(--controls));
+  width: clamp(268px, 30vw, 342px);
+  max-width: calc(100% - 2 * var(--edge));
+  overflow: hidden;
+  text-align: left;
+  backdrop-filter: blur(10px);
+  background: linear-gradient(120deg, #081827eb, #091725cc);
+}
+.in-world:has(.hud-leader) .nearby-feed { --crown: 32px; }
+.in-world .nearby-feed[data-collapsed=true] { width: max-content; }
+.nearby-feed .nearby-lines {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px;
+  max-height: clamp(86px, 18dvh, 152px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #8bc3cf80 transparent;
+  color: #f3f9ff;
+  font: 500 13px/1.45 var(--app-font);
+  border-bottom: 1px solid #b8e5f329;
+}
+.nearby-lines li { overflow-wrap: anywhere; }
+.nearby-lines li + li { margin-top: 5px; }
+.nearby-lines time {
+  display: inline-block;
+  margin-right: 7px;
+  color: #a9bfcd;
+  font: 500 11px/1 var(--app-font);
+  font-variant-numeric: tabular-nums;
+}
+.nearby-author { margin-right: 3px; font-weight: 750; color: #d0baff; }
+.nearby-line.self .nearby-author { color: var(--mint); }
+.nearby-line.teammate .nearby-author { color: #8adfff; }
+.nearby-line.instructor .nearby-author { color: #ffda87; }
+.nearby-empty { font-size: 12px; color: #bdd1de; }
+.nearby-feed-bar, .nearby-feed-bar button {
   display: flex;
   align-items: center;
+  color: inherit;
+}
+.nearby-feed-bar button {
+  justify-content: center;
+  background: none;
+  border: 0;
   gap: 7px;
-  padding: 0 12px;
-  min-height: 40px;
+  height: 38px;
+  padding: 0 11px;
+  font: inherit;
   white-space: nowrap;
 }
-.nearby-launch kbd { font-size: 11px; color: #ebf8ff; }
-.in-world .nearby-launch:hover, .nearby-heading button:hover { background: #213e50; }
+.nearby-feed-bar .nearby-launch { margin-right: auto; }
+.nearby-launch kbd {
+  font: 600 10px/1.4 var(--app-font);
+  padding: 1px 5px;
+  color: #ebf8ff;
+  background: #ffffff0d;
+  border: 1px solid #a0c8db55;
+  border-radius: 5px;
+}
+.nearby-feed-bar .nearby-toggle { border-left: 1px solid #b8e5f329; min-width: 40px; }
+.nearby-feed-bar .nearby-latest { gap: 3px; font-size: 12px; padding: 0 7px; }
+.nearby-unread {
+  background: var(--mint);
+  border-radius: 12px;
+  color: #082834;
+  min-width: 18px;
+  padding: 2px 5px;
+  font: 750 11px/1.3 var(--app-font);
+}
+.nearby-feed-bar button:hover, .nearby-heading button:hover { background: #213e50; }
+.nearby-feed :focus-visible { outline: 2px solid var(--mint); outline-offset: -3px; }
+@media (max-width: 800px), (max-height: 500px) {
+  .in-world .nearby-feed { --lift: 62px; }
+}
+@media (max-width: 600px) {
+  .in-world .nearby-feed { --lift: 114px; }
+}
+@media (pointer: coarse) {
+  .in-world .nearby-feed { --controls: 102px; }
+  .in-world:has(.hud-leader) .nearby-feed { --crown: 0px; }
+  .nearby-feed-bar button { height: 42px; }
+}
+@media (max-height: 500px) {
+  .nearby-feed .nearby-lines { max-height: 74px; font-size: 12px; }
+}
+@media (pointer: coarse) and (max-height: 500px) {
+  .nearby-feed .nearby-lines { max-height: clamp(48px, 100dvh - 300px, 74px); }
+}
+@media (pointer: coarse) and (max-width: 600px) and (max-height: 500px) {
+  .nearby-feed .nearby-lines { max-height: clamp(46px, 100dvh - 430px, 74px); }
+  .in-world:has(.nearby-feed[data-collapsed=false]) .play-heading { visibility: hidden; }
+}
+.in-world:has(.nearby-composer[open]) .nearby-feed { bottom: calc(var(--bottom) + 116px); }
+.in-world:has(.nearby-composer[open]) .nearby-feed-bar { display: none; }
+.in-world:has(.nearby-composer[open]) .nearby-feed[data-collapsed=true] { display: none; }
 .in-world .nearby-composer {
   width: min(500px, 100% - 2 * var(--edge));
   margin: auto auto var(--bottom);
@@ -463,7 +554,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
 .nearby-entry button { background: var(--mint); color: #09252c; }
 .nearby-entry button:disabled { opacity: .55; }
 .nearby-composer p { color: #ffb8a7; margin: 10px 0 0; }
-.in-world:has(.nearby-composer[open]) :is(.world-footer,.hud-profile,.immersive-label,.immersive-keys,.nearby-launch) { visibility: hidden; }
+.in-world:has(.nearby-composer[open]) :is(.world-footer,.hud-profile,.immersive-label,.immersive-keys) { visibility: hidden; }
 @media (pointer: coarse), (max-width: 600px) {
   .nearby-launch kbd { display: none; }
 }
