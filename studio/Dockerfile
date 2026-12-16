@@ -9,9 +9,9 @@ FROM node:24-bookworm-slim
 WORKDIR /app/studio
 COPY --from=build /app/studio/node_modules /app/node_modules
 COPY --from=build /app/studio/dist ./dist
-COPY studio/server.mjs studio/settings.mjs studio/providers.mjs ./
+COPY studio/server.mjs studio/settings.mjs studio/providers.mjs studio/blender.mjs studio/build-model.py ./
 COPY studio/src/ai.mjs studio/src/designs.mjs ./src/
-COPY lib/asset-design.mjs lib/entity-footprint.mjs lib/studio-scene.mjs lib/pack-limits.mjs /app/lib/
+COPY lib/glb.mjs lib/asset-design.mjs lib/entity-footprint.mjs lib/studio-scene.mjs lib/pack-limits.mjs /app/lib/
 RUN mkdir -p /home/node/.ctf-rpg-studio && chown node:node /home/node/.ctf-rpg-studio
 ENV STUDIO_HOST=0.0.0.0
 EXPOSE 4176

@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { designWithAI, planWithAI, testConnection, listModels, ProviderError } from "./providers.mjs";
+import { blenderAction, planModel } from "./blender.mjs";
 import { settingsStore } from "./settings.mjs";
 
 const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
@@ -15,10 +16,12 @@ export function createApi(env) {
       res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(JSON.stringify(data));
     };
-    const match = /^\/api\/studio\/(status|settings|models|test|plan|design)$/.exec(req.url);
+    const match = /^\/api\/studio\/(status|settings|models|test|plan|design|blender|blueprint)$/.exec(
+      req.url,
+    );
     if (!match) return next();
     const action = match[1];
-    const generation = action === "plan" || action === "design";
+    const generation = ["plan", "design", "blueprint", "blender"].includes(action);
     if (!localHost.test(req.headers.host || ""))
       return send(403, { error: "Open Studio on localhost." });
     if (req.method === "GET" && action === "status") return send(200, store.status());
@@ -31,7 +34,7 @@ export function createApi(env) {
       return send(403, { error: "Same-origin JSON requests only." });
     if (action === "status") return send(405, { error: "Use GET for status." });
     if (generation) {
-      if (!store.status().enabled)
+      if (action !== "blender" && !store.status().enabled)
         return send(503, { error: "Choose a model in Model settings first." });
       if (generating) return send(429, { error: "Another scene is being generated." });
       generating = true;
@@ -46,6 +49,17 @@ export function createApi(env) {
         if (text.length > 144000) return send(413, { error: "Request too large." });
       }
       const data = JSON.parse(text);
+      if (action === "blueprint")
+        return send(200, { parts: await planModel(data, store.active(), abort.signal) });
+      if (action === "blender") {
+        const result = await blenderAction(data, env, abort.signal);
+        if (!Buffer.isBuffer(result)) return send(200, result);
+        if (!res.destroyed) {
+          res.writeHead(200, { "content-type": "model/gltf-binary", "cache-control": "no-store" });
+          res.end(result);
+        }
+        return;
+      }
       if (action === "plan")
         return send(200, await planWithAI(data, store.active(), undefined, abort.signal));
       if (action === "design") return send(200, await designWithAI(data, store.active(), abort.signal));
@@ -66,6 +80,8 @@ export function createApi(env) {
           error: "SSL certificate validation failed. Check the certificate and hostname.",
         });
       if (e.name === "AbortError") return send(504, { error: "The provider request timed out." });
+      if (action === "blender")
+        return send(502, { error: "Blender did not produce a readable GLB. Check the exporter." });
       return send(502, {
         error: "Could not reach the model provider. Check the URL and network connection.",
       });
@@ -80,7 +96,7 @@ export function serve(env = process.env) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+      "default-src 'self'; connect-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
     );
     res.setHeader("Referrer-Policy", "no-referrer");
     if (!localHost.test(req.headers.host || "")) {

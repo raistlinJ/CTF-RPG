@@ -275,8 +275,15 @@ function createRequestApi({
       state.archivedChallenges = state.challenges.filter(c => closed.has(c.id));
       state.challenges = state.challenges.filter(c => !closed.has(c.id));
     }
-    if (theme.studio?.designs) {
-      state.designs = visibleDesigns(theme.studio.designs, theme.characters, state.entities, state.challenges, state.activatedEntities);
+    if (theme.studio?.designs || theme.studio?.library) {
+      const models = theme.studio.library?.bindings || {};
+      state.designs = visibleDesigns(
+        { ...theme.studio.designs, ...models },
+        theme.characters, state.entities, state.challenges, state.activatedEntities,
+      );
+      for (const [key, model] of Object.entries(models)) {
+        if (key.startsWith("prop:")) state.designs[key] = model;
+      }
     }
     return state;
   }

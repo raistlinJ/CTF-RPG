@@ -46,6 +46,24 @@ In both the walkthrough and the third-person game, objects between you and the c
 
 Appearance changes have no effect on grading, collision, dialogue or interaction distances. Lit platforms identify challenges. Boss models keep their original footprint. Hidden artifacts appear in the editor, then in the walkthrough after inspection and in the game after activation. Classic 2D sprites and original media are unchanged.
 
+## Use your own 3D models
+
+1. Open **Asset library → Models → Import GLB**. Choose a binary glTF 2.0 model with its textures and animations embedded. To try a starter without an existing file, run Studio natively and choose **Asset library → Blender → Field terminal → Build in Blender**.
+2. Drag to rotate the preview and scroll to zoom. Choose **Assign to → All rooms · Every console** to replace all consoles, or select a specific tile in the current room. You can also assign a model to a player role, character, challenge, boss or artifact. Adjust scale, rotation, height and offsets. Choose a looping clip or **Still** for animated models.
+3. Click **Assign model**. Use **Update fit** to keep adjustments before switching targets. An individual placement overrides a scenery type. A library assignment overrides the built-in appearance from **Asset designer**. Use **Unlink** to return to the underlying appearance. Tile assignments stay at their coordinates if you regenerate a room.
+4. Click **Save library** and **Walk through**. Verify larger models leave the path and nearby clues visible. The original tiles still control movement, collision and interaction. Save the project with **Export → Download 3D game ZIP**. It includes unassigned library items too. To remove a file, unlink all its assignments and click **Remove**.
+
+Use triangle meshes up to 16 MB and 150,000 triangles per file. Keep frequently repeated props small. Use embedded PNG, JPEG or WebP textures, up to 32 per model. Disable Draco, Meshopt, GPU instancing, sparse accessors and external references when exporting. The library holds up to 128 unique files within the normal game ZIP limit. Model files are game assets, so keep answers and private information out of their metadata.
+
+### Build with Blender
+
+Use the native Studio server on the same computer as Blender for these options. The default Docker container can import GLB files but cannot reach the host Blender installation. Players only need the game ZIP imported on the server.
+
+- **Test Blender** checks the local executable. Studio looks in the standard macOS application location or uses `blender` on PATH elsewhere. For other locations set `STUDIO_BLENDER_PATH` to the executable before starting Studio. Tested with Blender 5.1.1.
+- **Build in Blender** creates a field terminal, pulse reactor or archive vault in a temporary background session. It works offline and leaves your open Blender project alone.
+- For **Generate with AI**, configure **AI designer → Model settings**, then describe the changes in the Blender tab. Try “Replace the terminal screen with two amber screens and add a brass frame.” The provider receives the instruction and a list of shapes and materials. Studio validates the returned list and builds it using a fixed Blender script. **Refine last build** starts from the most recent shape list in this dialog. Closing the dialog discards the shape list. The resulting GLB remains available after saving the library.
+- To bring in an existing selection, start the [Blender Lab MCP add-on](https://www.blender.org/lab/mcp-server/) in Blender. Use Object Mode and select the objects, including any required armature. In Studio’s Blender tab enter the add-on port (default `9876`), click **Test connection**, then **Import selection**. Studio talks directly to the add-on on loopback, using fixed commands for status and GLB export. Keep the add-on local and stop it when finished. Import again after editing in Blender to get a new snapshot.
+
 ## Optional AI designer
 
 Offline generation works without an API key. To enable model-assisted scenery, open **AI designer → Model settings**.
@@ -66,11 +84,11 @@ The selected model must return a JSON scene as text. Studio allows one retry for
 
 ## Format and limitations
 
-- The game ZIP retains the standard `quest-game` manifest. Its optional `theme.studio` field stores version 1, a scene per map, preset palettes, brightness and placements from seven built-in scenery props. Optional `designs` entries identify player roles, characters, challenges, bosses and hidden artifacts by type and ID. Gameplay rules, characters, artwork, music, videos and bundled files remain in their original game fields. Legacy export omits the Studio field.
-- 3D scenes use stylized models. The editor derives geometry from authored tiles and obstacles. It does not reconstruct meshes from background art. The AI can arrange scenery and lighting or configure the built-in character and object models. It cannot add scripts, change objectives or place obstacles on walkable paths.
+- The game ZIP retains the standard `quest-game` manifest. Its optional `theme.studio` field stores version 1, a scene per map, preset palettes, brightness and placements from seven built-in scenery props. Optional `designs` entries identify player roles, characters, challenges, bosses and hidden artifacts by type and ID. The optional `library` holds model names, file paths and per-target transforms. Gameplay rules, characters, artwork, music, videos and bundled files remain in their original game fields. Legacy export omits the Studio field.
+- 3D scenes use stylized models. The editor derives geometry from authored tiles and obstacles. It does not reconstruct meshes from background art. The AI can arrange scenery and lighting or configure the built-in character and object models. The Blender tab can generate new models from simple shapes. It cannot add scripts, change objectives or place obstacles on walkable paths.
 - Route checks use each room’s spawn, travel links, keys, incantations, interaction distances and prerequisites. They assume all dialogue endings and available rewards can be obtained. They do not simulate mutually exclusive choices, live solve limits, individual account state or access to external VM files. Test the finished game before an event.
 - Changes move between Studio and the game through exports. There is no live synchronization. If the map layout changes, reimport the latest game export and review its scenes. Props that no longer fit are filtered out.
 
 ## Verification
 
-Run `npm --prefix studio test` for conversion, asset, route and model checks. For the browser round trip, run `cd studio`, then `npx playwright install chromium` and `npm run test:browser`. The browser test uses a temporary settings file, a local mock endpoint and the repository’s paired student adventure packs.
+Run `npm --prefix studio test` for conversion, asset, route and model checks. Set `STUDIO_TEST_BLENDER=1` to also build all three native starter models. For the browser round trip, run `cd studio`, then `npx playwright install chromium` and `npm run test:browser`. The browser test uses a temporary settings file, a local mock endpoint and the repository’s paired student adventure packs.

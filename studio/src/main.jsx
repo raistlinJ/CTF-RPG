@@ -53,6 +53,7 @@ import "./studio.css";
 import "./asset-designer.css";
 import { designTargets } from "./designs.mjs";
 import { targetKey } from "../../lib/asset-design.mjs";
+import { AssetLibrary } from "./library.jsx";
 import AssetDesigner from "./asset-designer.jsx";
 
 function runWorker(data) {
@@ -141,7 +142,7 @@ function Interaction({ item, close, solve, previous }) {
 }
 function Studio() {
   const [project, setProject] = useState(demo);
-  const { game, media } = project;
+  const { game } = project;
   const model = useMemo(() => compile(game), [game]);
   const { maps, engine } = model;
   const issues = useMemo(() => audit(model), [model]);
@@ -150,10 +151,16 @@ function Studio() {
   const map = engine.mapInfo(place.map) ? maps.find((m) => m.id === place.map) : maps[0];
   const [history, setHistory] = useState(() => ({
     past: [],
-    present: { scenes: maps.map((m) => m.scene), designs: game.theme.studio?.designs || {} },
+    present: {
+      scenes: maps.map((m) => m.scene),
+      designs: game.theme.studio?.designs || {},
+      library: game.theme.studio?.library || { items: [], bindings: {} },
+      media: project.media,
+    },
     future: [],
   }));
-  const { scenes, designs } = history.present;
+  const { scenes, designs, library, media } = history.present;
+  const visuals = useMemo(() => ({ ...designs, ...library.bindings }), [designs, library]);
   const targets = useMemo(() => designTargets(game, maps), [game, maps]);
   const [role, setRole] = useState("");
   const [run, setRun] = useState(newRun);
@@ -205,10 +212,10 @@ function Studio() {
     window.addEventListener("beforeunload", prevent);
     return () => window.removeEventListener("beforeunload", prevent);
   }, [dirty]);
-  function change(next, looks = designs) {
+  function change(next, looks = designs, models = library, files = media) {
     setHistory((h) => ({
       past: [...h.past.slice(-29), h.present],
-      present: { scenes: next, designs: looks },
+      present: { scenes: next, designs: looks, library: models, media: files },
       future: [],
     }));
     setDirty(true);
@@ -274,6 +281,8 @@ function Studio() {
         present: {
           scenes: compiled.maps.map((m) => m.scene),
           designs: next.game.theme.studio?.designs || {},
+          library: next.game.theme.studio?.library || { items: [], bindings: {} },
+          media: next.media,
         },
         future: [],
       });
@@ -301,7 +310,14 @@ function Studio() {
     setError("");
     setBusy("Packaging adventure assets…");
     try {
-      const bytes = await runWorker({ action: "save", project, scenes, legacy, designs });
+      const bytes = await runWorker({
+        action: "save",
+        project: { game, media },
+        scenes,
+        legacy,
+        designs,
+        library,
+      });
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
       const a = document.createElement("a");
       a.href = url;
@@ -388,6 +404,16 @@ function Studio() {
     if (!near.length) setNotice("Move closer to an object to interact.");
     else setModal(near.length === 1 ? { type: "interaction", item: near[0] } : { type: "choose", near });
   }
+  const selectedKey =
+    selected?.kind === "prop"
+      ? `prop:${map.id}:${selected.x}:${selected.y}`
+      : selected?.kind === "spawn"
+        ? "player:" + (role || targets[0]?.id)
+        : selected && targetKey(selected);
+  const selectedModel = library.bindings[selectedKey] || library.bindings["prop:" + selected?.asset];
+  function openLibrary() {
+    setModal({ type: "library", initial: selectedKey });
+  }
   function openDesigner(item) {
     const initial = item && targetKey(item);
     setModal({ type: "assets", initial: targets.some((t) => t.key === initial) ? initial : undefined });
@@ -396,12 +422,12 @@ function Studio() {
     () =>
       walk
         ? Object.fromEntries(
-            Object.entries(designs).filter(
+            Object.entries(visuals).filter(
               ([key]) => !key.startsWith("artifact:") || run.visits.has(key.slice("artifact:".length)),
             ),
           )
-        : designs,
-    [designs, walk, run.visits],
+        : visuals,
+    [visuals, walk, run.visits],
   );
   const visibleMaps = maps.filter((m) => m.name.toLowerCase().includes(filter.trim().toLowerCase()));
   const displayScene = preview?.find((s) => s.map === map.id) || scene;
@@ -442,6 +468,16 @@ function Studio() {
           {dirty && <i title="Unexported changes" />}
         </div>
         <div className="spacer" />
+        <button
+          className="lib-launch"
+          aria-label="Asset library"
+          title="Asset library"
+          disabled={!!preview}
+          onClick={openLibrary}
+        >
+          <Layers />
+          <span>Asset library</span>
+        </button>
         <button className="asset-launch" disabled={!!preview} onClick={() => openDesigner(selected)}>
           <Palette />
           Asset designer
@@ -772,6 +808,22 @@ function Studio() {
                     <p className="code">
                       Tile {(selected.location || selected).x}, {(selected.location || selected).y}
                     </p>
+                    {["challenge", "character", "artifact", "spawn", "prop"].includes(selected.kind) && (
+                      <>
+                        <button className="wide" onClick={openLibrary} disabled={!!preview}>
+                          <Layers />
+                          {selectedModel ? "Manage 3D model" : "Assign 3D model"}
+                        </button>
+                        {selectedModel && (
+                          <p>
+                            {library.items.find((item) => item.src === selectedModel.src)?.name}
+                            {library.bindings[selectedKey]
+                              ? " overrides the built-in appearance."
+                              : " applies to all " + selected.asset + " props."}
+                          </p>
+                        )}
+                      </>
+                    )}
                     {anchor ? (
                       <>
                         <p>
@@ -800,7 +852,7 @@ function Studio() {
                       </>
                     ) : (
                       <>
-                        <h3>Asset library</h3>
+                        <h3>Built-in scenery</h3>
                         <div className="asset-grid">
                           {assets.map((a) => (
                             <button
@@ -902,6 +954,34 @@ function Studio() {
         <div className="notice" role="status">
           {notice}
         </div>
+      )}
+      {modal?.type === "library" && (
+        <Modal title="Asset library" onClose={close}>
+          <AssetLibrary
+            library={library}
+            media={media}
+            targets={targets}
+            room={map}
+            scene={scene}
+            initial={modal.initial}
+            ai={ai}
+            close={close}
+            save={(draft, files, key) => {
+              if (draft !== library) {
+                const kept = new Set(draft.items.map((item) => item.src));
+                const next = Object.fromEntries(
+                  Object.entries(files).filter(
+                    ([path]) => !path.endsWith(".glb") || kept.has(path) || game.files[path],
+                  ),
+                );
+                change(scenes, designs, draft, next);
+                if (key.startsWith("player:") && draft.bindings[key]) setRole(key.slice(7));
+                setNotice("Library saved. Export the 3D game ZIP to keep your models.");
+              }
+              close();
+            }}
+          />
+        </Modal>
       )}
       {modal?.type === "assets" && (
         <Modal title="Asset designer" onClose={close}>

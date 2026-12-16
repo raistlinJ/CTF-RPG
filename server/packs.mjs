@@ -7,6 +7,7 @@ import { planChallengePlacement } from "../lib/challenge-placement.mjs";
 import { gradingCompatible } from "./review.mjs";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { Document, parse, stringify } from "yaml";
+import { inspectGLB } from "../lib/glb.mjs";
 import { assetKeyPattern, contentAssets, contentPaths, mapMarkdownFiles } from "../lib/pack-assets.mjs";
 export {assetKeyPattern, contentPaths};
 import {
@@ -21,6 +22,7 @@ import { SOUND_EVENTS, defaultSoundConfig } from "../lib/sound-events.mjs";
 import { kitBase64 } from "./recreation-kit.mjs";
 export const PACK_LIMIT = CONTENT_PACK_LIMIT;
 export const assetTypes = {
+  glb: "model/gltf-binary",
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -278,6 +280,7 @@ async function unpack(file, kind) {
   };
 }
 export function assertAsset(bytes, ext) {
+  if (ext === "glb") return inspectGLB(bytes);
   const text = (a, b) => String.fromCharCode(...bytes.slice(a, b));
   if (
     (ext === "png" &&
@@ -321,7 +324,7 @@ export async function stage(pack, kind, store, rewrite = new Map()) {
     if (
       !assetTypes[ext] ||
       (kind === "theme" &&
-        !["png", "jpg", "jpeg", "webp", "gif", "mid", "midi", "wav", "mp3", "ogg"].includes(ext))
+        !["png", "jpg", "jpeg", "webp", "gif", "mid", "midi", "wav", "mp3", "ogg", "glb"].includes(ext))
     )
       throw Error(`Unsupported asset type: ${ext}`);
     assertAsset(bytes, ext);

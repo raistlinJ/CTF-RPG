@@ -149,7 +149,7 @@ export async function listModels(config, signal) {
   return [...ids].sort();
 }
 
-async function complete(config, messages, { maxTokens, timeout, signal, send = sendRequest }) {
+export async function complete(config, messages, { maxTokens, timeout, signal, send = sendRequest }) {
   const claude = config.provider === "claude";
   const { chat } = endpoints(config);
   const opts = options(config, signal, timeout);

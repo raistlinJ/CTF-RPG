@@ -5,9 +5,17 @@ import { parseChallenges } from "../../lib/config-schema.mjs";
 import { createWorld } from "../../lib/world-data.mjs";
 import { entityInInteractionRange } from "../../lib/non-player-entities.mjs";
 import { challengeDistance, challengeTiles } from "../../lib/challenge-icon.mjs";
+import { inspectGLB } from "../../lib/glb.mjs";
 import { normalizeIncantation } from "../../lib/inventory-data.mjs";
 import { validateProgressionDependencies } from "../../lib/challenge-dependencies.mjs";
-import { directions, key, tiles, generateScene, safeProps } from "../../lib/studio-scene.mjs";
+import {
+  directions,
+  key,
+  tiles,
+  generateScene,
+  safeProps,
+  librarySchema,
+} from "../../lib/studio-scene.mjs";
 import { assetKeyPattern, contentPaths } from "../../lib/pack-assets.mjs";
 import { checkEntrySize, entryLimits, GAME_PACK_LIMIT } from "../../lib/pack-limits.mjs";
 
@@ -113,6 +121,7 @@ export async function readProject(archives) {
   if (Object.keys(media).length >= entryLimits.game) throw Error("Too many assets for a game ZIP.");
   const files = {};
   for (const [p, bytes] of Object.entries(media)) {
+    if (p.endsWith(".glb")) inspectGLB(bytes);
     files[p] = await digest(bytes);
     if (
       p.startsWith("/api/assets/") &&
@@ -138,6 +147,7 @@ export function writeProject(
   scenes,
   legacy = false,
   designs = game.theme.studio?.designs,
+  library = game.theme.studio?.library,
 ) {
   const theme = { ...game.theme };
   delete theme.studio;
@@ -146,12 +156,24 @@ export function writeProject(
       version: 1,
       scenes,
       ...(designs && Object.keys(designs).length ? { designs } : {}),
+      ...(library?.items.length ? { library: librarySchema.parse(library) } : {}),
     };
-  const manifest = strToU8(JSON.stringify({ ...game, theme }));
+  const paths = new Set([...themeAssetPaths(theme), ...contentPaths(game.challenges)]);
+  if (paths.size >= entryLimits.game) throw Error("Too many files for a game ZIP.");
+  const files = {};
+  for (const path of paths) {
+    if (!media[path]) throw Error("Missing asset " + path);
+    // Imported models are named by their SHA-256 before they enter the project.
+    const hash = game.files[path] ?? /^\/api\/assets\/([a-f0-9]{64})\.glb$/.exec(path)?.[1];
+    if (!hash) throw Error("Missing checksum for " + path);
+    files[path] = hash;
+  }
+  const manifest = strToU8(JSON.stringify({ ...game, theme, files }));
   checkEntrySize("game", "game.json", manifest.length);
   const entries = { "game.json": manifest };
   let size = manifest.length;
   for (const [path, data] of Object.entries(media)) {
+    if (!paths.has(path)) continue;
     entries["assets" + path] = data;
     size += data.length;
   }

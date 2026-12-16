@@ -8,6 +8,7 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { readProject, writeProject } from "../src/project.mjs";
+import { triangle } from "./triangle.mjs";
 import { demo } from "../src/demo.mjs";
 
 test("Walk through a room, preview a model edit, then convert and reopen an adventure", async (t) => {
@@ -42,9 +43,11 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
             {
               message: {
                 content: JSON.stringify(
-                  input.items
-                    ? { looks: input.items.map((item) => ({ ...item.current, accent: "#fc9374" })) }
-                    : { ...input.current, palette: "moss" },
+                  Array.isArray(input.current)
+                    ? input.current.map((part, index) => (index ? part : { ...part, color: "#eeaa55" }))
+                    : input.items
+                      ? { looks: input.items.map((item) => ({ ...item.current, accent: "#fc9374" })) }
+                      : { ...input.current, palette: "moss" },
                 ),
               },
             },
@@ -249,5 +252,50 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
     .locator(".walk-tools")
     .getByText(/Signal Tower/)
     .waitFor();
+  await click("Exit preview");
+  await click("Asset library");
+  const modelUpload = page.getByLabel("Import GLB", { exact: true });
+  for (const texture of [false, true]) {
+    await modelUpload.setInputFiles({
+      name: texture ? "Textured.glb" : "Plain.glb",
+      mimeType: "model/gltf-binary",
+      buffer: triangle(undefined, texture),
+    });
+    await page
+      .locator(".lib-view strong")
+      .getByText(texture ? "Textured" : "Plain")
+      .waitFor();
+    await page.locator(".lib-view canvas").waitFor();
+    assert.equal(await page.getByText(/WebGL 2 is needed|Unable to preview/).count(), 0);
+  }
+  await page.getByLabel("Assign to", { exact: true }).selectOption("prop:console");
+  await page.getByLabel("Animation", { exact: true }).selectOption("-1");
+  await click("Assign model");
+  await click("Save library");
+  const modelZip = await save();
+  const { library } = (await readProject([await readFile(modelZip)])).game.theme.studio;
+  assert.equal(library.items.length, 2);
+  assert.equal(library.bindings["prop:console"].clip, -1);
+  assert.equal(library.bindings["prop:console"].src, library.items[1].src);
+  await load([modelZip]);
+  await click("Asset library");
+  await page.getByLabel("Assign to", { exact: true }).selectOption("prop:console");
+  assert.equal(await page.getByLabel("Animation", { exact: true }).inputValue(), "-1");
+  await click("Unlink");
+  await click("Remove");
+  await click("Save library");
+  const updated = await readProject([await readFile(await save())]);
+  assert.equal(updated.game.theme.studio.library.items.length, 1);
+  assert.equal(updated.media[library.items[1].src], undefined);
+  if (process.env.STUDIO_TEST_BLENDER) {
+    await click("Asset library");
+    await click("Blender");
+    await page.getByLabel("AI model instructions").fill("Use an amber base");
+    await click("Generate with AI");
+    await page.locator(".lib-view strong").getByText("Custom Field terminal").waitFor();
+    await click("Blender");
+    assert.ok(await page.getByLabel("Refine last build").isChecked());
+    await click("Cancel");
+  }
   assert.deepEqual(errors, []);
 });

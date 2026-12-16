@@ -8,7 +8,7 @@ self.onmessage = async ({ data }) => {
         Object.values(project.media).map((b) => b.buffer),
       );
     } else {
-      const bytes = writeProject(data.project, data.scenes, data.legacy, data.designs);
+      const bytes = writeProject(data.project, data.scenes, data.legacy, data.designs, data.library);
       self.postMessage({ result: bytes }, [bytes.buffer]);
     }
   } catch (error) {

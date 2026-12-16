@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as T from "three";
+import { importedKit } from "../../lib/imported-model.mjs";
 import { modelKit } from "../../lib/asset-model.mjs";
 import { Orbit, RotateCcw } from "lucide-react";
 
-export function ModelPreview({ look }) {
+export function ModelPreview({ look, media }) {
   const canvas = useRef(null),
     preview = useRef(null);
+  const [error, setError] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const el = canvas.current;
@@ -17,6 +19,7 @@ export function ModelPreview({ look }) {
       return;
     }
     const kit = modelKit(),
+      imported = importedKit(media),
       scene = new T.Scene(),
       camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
     const stage = new T.Group();
@@ -99,9 +102,15 @@ export function ModelPreview({ look }) {
     preview.current = {
       set(value) {
         model?.dispose();
-        model = kit.make(value);
+        model = value.src
+          ? imported.make(
+              value,
+              () => setError(""),
+              () => setError("Unable to preview this GLB."),
+            )
+          : kit.make(value);
         stage.add(model.group);
-        person = !!value.outfit;
+        person = !!value.outfit || !!value.src;
         resize();
       },
       reset() {
@@ -117,6 +126,7 @@ export function ModelPreview({ look }) {
       cancelAnimationFrame(frame);
       observer.disconnect();
       for (const [type, fn] of Object.entries(events)) el.removeEventListener(type, fn);
+      imported.dispose();
       kit.dispose();
       for (const obj of [stand, ring, shadow]) {
         obj.geometry.dispose();
@@ -125,14 +135,16 @@ export function ModelPreview({ look }) {
       renderer.dispose();
       renderer.forceContextLoss();
     };
-  }, []);
+  }, [media]);
   useEffect(() => {
     preview.current?.set(look);
-  }, [look]);
+  }, [look, media]);
   return (
     <div className="asset-stage">
       <canvas ref={canvas} aria-label="Asset preview. Drag to rotate and scroll to zoom." />
-      {failed ? (
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : failed ? (
         <p>WebGL 2 is needed for a 3D preview.</p>
       ) : (
         <>

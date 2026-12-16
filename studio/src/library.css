@@ -1,0 +1,210 @@
+dialog:has(.library) {
+  width: min(925px, 96vw);
+}
+.library {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 21px 27px;
+}
+.lib-view,
+.lib-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.lib-view {
+  position: sticky;
+  top: 12px;
+  align-self: start;
+}
+.lib-view .asset-stage,
+.lib-empty {
+  height: clamp(275px, 45vh, 440px);
+}
+.lib-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 13px;
+  padding: 28px;
+  text-align: center;
+  border-radius: 13px;
+  border: 1px solid #35475a;
+  background: radial-gradient(ellipse at center, #263950, #131a25);
+}
+.lib-empty svg:first-child {
+  color: var(--mint);
+  width: 54px;
+  height: 54px;
+  stroke-width: 1;
+}
+.lib-view strong,
+.lib-linked span,
+.lib-ok {
+  overflow-wrap: anywhere;
+}
+.lib-view .count {
+  flex: none;
+}
+.lib-panel p,
+.lib-stats {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.lib-stats {
+  color: var(--muted);
+}
+.lib-panel .lib-ok {
+  color: var(--mint);
+}
+.lib-tabs {
+  display: flex;
+  padding: 4px;
+  background: #10141b;
+  border-radius: 9px;
+}
+.lib-tabs button {
+  flex: 1;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.lib-tabs button[aria-pressed="true"] {
+  background: #2b3342;
+  color: var(--text);
+}
+.lib-panel select,
+.lib-port input {
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid #394253;
+  background: #11151c;
+  color: var(--text);
+}
+.lib-port input {
+  width: 87px;
+}
+.lib-panel label {
+  font-size: 12px;
+  gap: 5px;
+}
+.lib-panel .lib-upload {
+  position: relative;
+  border: 1px dashed #538c82;
+  color: var(--mint);
+  border-radius: 8px;
+  background: #1b302e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 45px;
+  gap: 9px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.lib-upload input {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.lib-upload:focus-within {
+  outline: 2px solid var(--mint);
+}
+.lib-panel .lib-range {
+  display: grid;
+  grid-template-columns: 84px 1fr 50px;
+  gap: 9px;
+  align-items: center;
+  color: #bdc6d4;
+}
+.lib-range output {
+  text-align: right;
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+.lib-panel .lib-refine,
+.lib-panel .lib-port {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.lib-linked {
+  background: #202731;
+  border-radius: 7px;
+  padding: 5px 8px 5px 12px;
+  font-size: 12px;
+}
+.lib-linked button {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 4px 7px;
+}
+.lib-actions {
+  background: var(--panel);
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  z-index: 1;
+  grid-column: 1/-1;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.lib-actions small {
+  margin-right: auto;
+}
+@media (max-width: 850px) {
+  .lib-launch span {
+    display: none;
+  }
+  .lib-launch svg:first-child {
+    display: block;
+  }
+  .lib-launch {
+    padding: 7px;
+  }
+}
+@media (max-width: 720px) {
+  dialog:has(.library) .dialog-inner {
+    padding: 14px;
+  }
+  .library {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .lib-view {
+    position: static;
+  }
+  .lib-view .asset-stage,
+  .lib-empty {
+    height: 215px;
+  }
+  .lib-actions {
+    position: sticky;
+    bottom: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    background: var(--panel);
+    padding: 9px 0;
+  }
+  .lib-actions small {
+    width: 100%;
+  }
+}
+
+.lib-panel hr {
+  margin: 2px 0;
+}
+.lib-panel textarea {
+  padding: 8px 10px;
+  line-height: 1.4;
+}
+dialog:has(.library) .dialog-inner {
+  padding-bottom: 9px;
+}

@@ -169,6 +169,7 @@ export function Stage({
         map: map.id,
         scene,
         designs,
+        media,
         playerId,
         walk,
         stepInterval: WALK_INTERVAL,
@@ -195,7 +196,7 @@ export function Stage({
       }
       renderer.current = null;
     };
-  }, [is3D, engine, map, scene, designs, playerId, walk, setWalk, unlockedRoutes]);
+  }, [is3D, engine, map, scene, designs, media, playerId, walk, setWalk, unlockedRoutes]);
   useEffect(() => {
     renderer.current?.select(walk ? null : selected?.location || selected);
   }, [selected, scene, designs, playerId, walk, is3D]);

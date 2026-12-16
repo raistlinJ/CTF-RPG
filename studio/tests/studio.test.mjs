@@ -73,7 +73,10 @@ test("An enhanced ZIP reopens with intact media and answers, and classic export 
   await assert.rejects(readProject([zipSync(tampered)]), /checksum/);
   delete project.media["/files/note.txt"];
   delete game.files["/files/note.txt"];
-  await assert.rejects(readProject([writeProject(project, scenes)]), /missing/);
+  assert.throws(() => writeProject(project, scenes), /Missing asset/);
+  const incomplete = unzipSync(bytes);
+  delete incomplete["assets/files/note.txt"];
+  await assert.rejects(readProject([zipSync(incomplete)]), /file list/);
 });
 
 test("Rejects backups, unexpected paths, incomplete packs and unknown scenery", async () => {
