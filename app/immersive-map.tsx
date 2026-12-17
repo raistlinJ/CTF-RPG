@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { LockKeyhole, MessageCircle, Search } from "lucide-react";
 import { CameraCompass, type CompassHandle } from "@/lib/camera-compass";
 import { createWorld, activeWorld } from "@/lib/world-data.mjs";
 import { MovementJoystick } from "./movement-joystick";
@@ -41,6 +42,9 @@ type Props = {
   entities: EntitySummary[];
   entityReaction: ActiveEntityReaction | null;
   solved: string[];
+  unlockedRoutes: string[];
+  prompts: { key: string; label: string; kind: string }[];
+  onInteract: (key: string) => void;
   movement: ReturnType<typeof useFreeMovement>;
   onPlayer: (p: NearbyPlayer) => void;
   onError: () => void;
@@ -66,6 +70,7 @@ export default function ImmersiveMap(props: Props) {
   }, []);
   const layout = JSON.stringify({
     designs: props.designs,
+    unlockedRoutes: props.unlockedRoutes,
     playerId: props.playerId,
     challenges: props.challenges
       .filter((c) => c.map === scene.map)
@@ -97,6 +102,7 @@ export default function ImmersiveMap(props: Props) {
             compass.current?.update(turn, yaw);
           },
           onPlayerLabels: (anchors: Parameters<typeof positionPlayerLabels>[1]) => positionPlayerLabels(labels.current, anchors),
+          onInteract: (key: string) => latest.current.onInteract(key),
           onSelf: () => latest.current.onSelf(),
           onPlayer: (name: string) => {
             const player = latest.current.players.find((p) => p.username === name);
@@ -105,6 +111,7 @@ export default function ImmersiveMap(props: Props) {
           onError: () => latest.current.onError(),
         });
         runtime.current = renderer;
+        renderer.interactions(latest.current.prompts);
         renderer.player(latest.current.pos, latest.current.players, latest.current.dance, latest.current.entityReaction?.entity.id);
       })
       .catch(() => {
@@ -118,6 +125,9 @@ export default function ImmersiveMap(props: Props) {
     };
   }, [scene, layout]);
   useLayoutEffect(() => {
+    runtime.current?.interactions(props.prompts);
+  }, [props.prompts]);
+  useLayoutEffect(() => {
     runtime.current?.player(pos, players, dance, props.entityReaction?.entity.id);
   }, [pos, players, dance, props.entityReaction, props.self?.emote, props.self?.speech, props.self?.typingAt, props.teamEmojis, props.chatLinks]);
   return (
@@ -125,10 +135,20 @@ export default function ImmersiveMap(props: Props) {
       <canvas
         ref={canvas}
         tabIndex={0}
-        aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD, hold Shift to run, press R to react, T to chat and Enter to search."
+        aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD, hold Shift to run, press R to react, T to chat and Enter to interact or search. Click or tap a highlighted object or character to interact."
       />
       <PlayerLabels ref={labels} players={players} self={props.self} events={props.teamEmojis} links={props.chatLinks}
-        entityReaction={props.entityReaction} onPlayer={props.onPlayer} />
+        entityReaction={props.entityReaction} onPlayer={props.onPlayer}>
+        {props.prompts.map(prompt => {
+          const Icon = prompt.kind === "door" ? LockKeyhole : prompt.key.startsWith("character:") ? MessageCircle : Search;
+          return <div className="player-tag" key={prompt.key} data-anchor={`interaction:${prompt.key}`}>
+            <button type="button" className="interaction-prompt" title={prompt.label} aria-haspopup="dialog"
+              onClick={() => props.onInteract(prompt.key)}>
+              <Icon size={16} aria-hidden="true" /><span>{prompt.label}</span>
+            </button>
+          </div>;
+        })}
+      </PlayerLabels>
       <TeamEmojiNotices events={props.teamEmojis} combos={props.emojiCombos} />
       <CameraCompass
         ref={compass}

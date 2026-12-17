@@ -1,6 +1,7 @@
 "use client";
 // Raw sprite images also work in the standalone Vite app.
 /* eslint-disable @next/next/no-img-element */
+import { tileX, tileY } from "@/lib/map-grid.mjs";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { MessageCircle, UserRound } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -25,11 +26,11 @@ export function EntityMarker({ entity, character, selected = false, showName = f
   const size = entitySize(entity);
   const visualSize = size * MAP_AVATAR_SIZE / 24;
   const style = {
-    left: `${(entity.location.x + size / 2) / 40 * 100}%`, top: `${(entity.location.y + size / 2) / 28 * 100}%`,
-    width: `${visualSize / 40 * 100}%`, height: `${visualSize / 28 * 100}%`,
+    left: tileX(entity.location.x + size / 2), top: tileY(entity.location.y + size / 2),
+    width: tileX(visualSize), height: tileY(visualSize),
     ...(bounds && { "--entity-image-width": `${bounds.width}%`, "--entity-image-height": `${bounds.height}%`, "--entity-image-left": `${bounds.left}%`, "--entity-image-top": `${bounds.top}%`, "--entity-visible-right": `${bounds.right}%` }),
   } as CSSProperties;
-  return <>{selected && <div className="entity-footprint" style={{ left: `${entity.location.x / 40 * 100}%`, top: `${entity.location.y / 28 * 100}%`, width: `${size / 40 * 100}%`, height: `${size / 28 * 100}%` }} />}<div className={`entity-marker${entity.invisible ? " is-invisible" : ""}`} style={style} data-entity-id={entity.id} aria-label={showName ? `${entity.invisible ? "Hidden character" : "Character"}: ${entity.name}` : "Non-player character"}>
+  return <>{selected && <div className="entity-footprint" style={{ left: tileX(entity.location.x), top: tileY(entity.location.y), width: tileX(size), height: tileY(size) }} />}<div className={`entity-marker${entity.invisible ? " is-invisible" : ""}`} style={style} data-entity-id={entity.id} aria-label={showName ? `${entity.invisible ? "Hidden character" : "Character"}: ${entity.name}` : "Non-player character"}>
     <EntityPortrait key={character?.sprite || character?.id} character={character} onImageError={() => setArtwork(null)} onImageLoad={image => {
       const visible = visibleSprite(image);
       // Match drawCharacter: size the visible artwork by height, excluding padding.

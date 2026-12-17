@@ -1006,3 +1006,37 @@ body:has(.game-page.in-world) { overflow: hidden; }
   .game-page.in-world .play-heading { max-width: calc(100% - 368px); }
   .in-world .nearby-feed-bar .chat-channels button { min-width: 34px; }
 }
+
+.in-world .immersive-map canvas.over-interaction { cursor: pointer; }
+.interaction-prompt {
+  position: relative;
+  pointer-events: auto;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  max-width: min(244px, 48vw);
+  padding: 6px 12px;
+  border: 1px solid var(--mint);
+  border-radius: 18px;
+  background: #09252cf5;
+  color: var(--mint);
+  font-size: 14px;
+  font-weight: 650;
+  box-shadow: 0 3px 10px #020b1c70;
+}
+.interaction-prompt svg { flex: none; }
+.interaction-prompt span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.interaction-prompt::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: clamp(14px, calc(var(--pointer-x, 50%) - 5px), 100% - 24px);
+  border: 5px solid transparent;
+  border-top-color: var(--mint);
+}
+.interaction-prompt:is(:hover, :focus-visible, :active) { background: var(--mint); color: #09252c; }
+@media (pointer: coarse) {
+  .interaction-prompt { min-height: 44px; border-radius: 22px; font-size: 13px; }
+}

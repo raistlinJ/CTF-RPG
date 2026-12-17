@@ -49,7 +49,7 @@ The example URL and local scroll are illustrative: replace them with your own fi
 | `map` | Optional map ID, default `town`. Use `castle`, `toy-workshop`, `cocoa-cottage`, `post-office`, `elf-house`, or `bakery` for interiors. See [MAP_GUIDE.md](MAP_GUIDE.md). |
 | `object` | Required name of the hidden object. |
 | `dependsOn` | Optional list of prerequisite challenge IDs or `npe:<entity-id>` references, default `[]`. Every prerequisite must be completed by the player before this challenge unlocks. |
-| `location` | Required `{x, y}` map tile coordinates, x 0–39 and y 0–27. See the [map guide](README.md#map-coordinates-and-locations). |
+| `location` | Required zero-based `{x, y}` tile coordinates. The whole challenge must fit the [selected grid](MAP_GUIDE.md#map-size). |
 | `region` | Required location clue shown in the treasure journal. |
 | `text` | Required challenge instructions, up to 20,000 characters. YAML `|` preserves paragraphs and line breaks. Supports Markdown: headings, emphasis, lists, links, images, tables, blockquotes, and fenced code blocks. Single line breaks are preserved; embedded HTML is disabled. |
 | `points` | Required completion reward: an integer from 0 to 10,000. |

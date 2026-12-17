@@ -83,4 +83,19 @@ To control when characters appear, open **Challenges → Dependencies**. Connect
 
 A successful nearby conversation activates that character once, as soon as its first dialogue opens. Reaching a final dialogue records that output for the player. Both milestones survive reloads and logins; repeating a conversation does not erase them. Admin preview conversations do not advance player progress. **Delete** in Dependencies removes the character and all its connections; **Undo change** restores the draft until saved. If a character is still referenced by the graph, delete it through Dependencies before removing it from a theme/map configuration. See [the dependency guide](ADMIN_GUIDE.md#challenge-dependencies).
 
-To add another location, use **Theme → Appearances → Map artwork → Add a map location**. Choose a name and a Media Library image, then save. The new map starts with a walkable 40 × 28 grid and center spawn; use its **Edit ground, spawn & transport** link to configure terrain and connect it with a transport from another accessible map. Standalone locations do not need a predefined building doorway.
+To add another location, use **Theme → Appearances → Map artwork → Add a map location**. Choose a name, map size and a Media Library image, then save. The new map starts with open ground and a center spawn. Use its **Edit ground, spawn & transport** link to configure terrain and connect it with a transport from another accessible map. Standalone locations do not need a predefined building doorway.
+
+
+## Map size
+
+Set **Map size** under **Theme → Maps & transport** and select **Save map**. Each room has its own grid. Existing maps default to 1×. Use **Zoom in to edit** for precise placement on larger grids and **Fit map** to see the entire layout.
+
+| Size | Tiles | X range | Y range | Artwork at 24 pixels per tile |
+| --- | --- | --- | --- | --- |
+| 1× | 40 × 28 | 0–39 | 0–27 | 960 × 672 |
+| 2× | 80 × 56 | 0–79 | 0–55 | 1920 × 1344 |
+| 4× | 160 × 112 | 0–159 | 0–111 | 3840 × 2688 |
+
+Growing a map opens new ground to the right and below. Existing items and painted terrain keep their coordinates. Background art stretches across the entire grid, so check alignment with doors and blocked tiles before saving. Move items inside the smaller grid before shrinking. Shrinking trims painted ground outside that grid.
+
+In Classic 2D, compact rooms without artwork are centered. On larger maps the camera follows the player until it reaches an edge. Select **Full map** for an overview with a ring around your position, then **Follow player** to return. The 3D game uses the same coordinates and movement boundaries.

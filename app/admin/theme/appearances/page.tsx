@@ -2,6 +2,7 @@
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState } from "react";
+import GridSize from "../../grid-size";
 import AdminHeader from "../../admin-header";
 import ThemeNav from "../theme-nav";
 import { BOSS_STYLES, themeBossStyles } from "@/lib/challenge-icon.mjs";
@@ -10,7 +11,7 @@ import { Portrait, AdminAvatarPreview } from "@/app/page";
 import type { Settings } from "../media/media-types";
 
 type Tab = "players" | "entities" | "admins" | "bosses" | "maps";
-type Addition = { name: string; sprite: string; file: File | null };
+type Addition = { gridScale?: number; name: string; sprite: string; file: File | null };
 type ImageOption = { src: string; label: string };
 const tabs: {id:Tab;label:string}[] = [{id:"players",label:"Players"},{id:"entities",label:"Non-playable"},{id:"admins",label:"Admins"},{id:"bosses",label:"Bosses"},{id:"maps",label:"Map artwork"}];
 const blank: Addition = { name: "", sprite: "", file: null };
@@ -108,7 +109,7 @@ function AppearancesPanel({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>void})
           ...(newEntity.name.trim() ? [{ name: newEntity.name, appearanceFor: "entity", ...imageChoice(newEntity, "sprite") }] : []),
         ],
         newBosses: newBoss.name.trim() ? [{ name: newBoss.name, ...imageChoice(newBoss, "sprite") }] : [],
-        newMaps: newMap.name.trim() ? [{ name: newMap.name, ...imageChoice(newMap, "background") }] : [],
+        newMaps: newMap.name.trim() ? [{ name: newMap.name, gridScale: newMap.gridScale, ...imageChoice(newMap, "background") }] : [],
       };
       const payload = JSON.stringify(assignment);
       const form = new FormData();
@@ -129,6 +130,7 @@ function AppearancesPanel({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>void})
   function addForm(title: string, value: Addition, setter: (v: Addition) => void, disabled = false) {
     return <fieldset className="theme-media-new" disabled={busy || disabled}>
       <legend>{title}</legend>
+      {setter === setNewMap && <GridSize value={value.gridScale ?? 1} onChange={gridScale => edit(setter, { ...value, gridScale })} />}
       <label>Name<input maxLength={80} value={value.name} onChange={e => edit(setter, { ...value, name: e.target.value })} /></label>
       <ImagePicker label="Image" value={value.sprite} options={options} fallback={value.file ? "New upload selected" : "Choose an image"}
         disabled={busy || disabled} onChange={src => edit(setter, { ...value, sprite: src || "", file: null })}
@@ -161,7 +163,7 @@ function AppearancesPanel({onDirtyChange}:{onDirtyChange:(dirty:boolean)=>void})
       <section id="appearance-panel-entities" role="tabpanel" aria-labelledby="appearance-tab-entities" hidden={tab!=="entities"} className="admin-editor theme-media-section"><h2>Non-playable</h2><p>Appearances for characters placed on maps. Place them and edit their dialogue in <a href="/admin/theme/maps?tab=entities">Maps &amp; transport</a>.</p>{characterRows("entity")}{addForm("Add a non-playable appearance",newEntity,setNewEntity,settings.characters.length>=MAX_THEME_CHARACTERS)}</section>
       <section id="appearance-panel-admins" role="tabpanel" aria-labelledby="appearance-tab-admins" hidden={tab!=="admins"} className="admin-editor theme-media-section"><h2>Admins</h2><p>This reserved appearance identifies administrator accounts in the game.</p><div className="theme-media-assignment theme-media-admin-avatar"><AdminAvatarPreview sprite={settings.adminSprite}/><div><strong>Administrator</strong><small>Administrator accounts only</small></div>{imagePicker("Image for administrator",settings.adminSprite,src=>update({...settings,adminSprite:src}),"Use default administrator")}</div></section>
       <section id="appearance-panel-bosses" role="tabpanel" aria-labelledby="appearance-tab-bosses" hidden={tab!=="bosses"} className="admin-editor theme-media-section"><h2>Bosses</h2><p>Choose these appearances when editing a boss challenge. Each can use a 1 × 1, 2 × 2 or 3 × 3 allocation.</p><div className="theme-media-assignments">{styles.map(style=><div className="theme-media-assignment" key={style.id}><img src={style.sprite || BOSS_STYLES[0].sprite} alt=""/><strong>{style.label}</strong>{imagePicker(`Image for ${style.label}`,settings.bossSprites[style.id]||null,src=>update({...settings,bossSprites:{...settings.bossSprites,[style.id]:src||""}}),BOSS_STYLES.some(s=>s.id===style.id)?"Built-in artwork":"Choose an image")}</div>)}</div>{addForm("Add a boss appearance",newBoss,setNewBoss,settings.bosses.length>=MAX_THEME_BOSSES)}</section>
-      <section id="appearance-panel-maps" role="tabpanel" aria-labelledby="appearance-tab-maps" hidden={tab!=="maps"} className="admin-editor theme-media-section"><div id="map-artwork"><h2>Map artwork</h2><p>Assign backgrounds or add new locations. Each map uses a 40 × 28 tile grid.</p><div className="theme-media-assignments">{settings.maps.map(m=><div className="theme-media-assignment" key={m.id}>{m.background&&<img src={m.background} alt=""/>}<strong>{m.name}</strong>{imagePicker(`Background for ${m.name}`,m.background,src=>update({...settings,maps:settings.maps.map(item=>item.id===m.id?{...item,background:src}:item)}),"No background image")}<a className="text-button" href={`/admin/theme/maps?map=${encodeURIComponent(m.id)}`}>Edit ground, spawn &amp; transport</a>{Object.hasOwn(m,"originalBackground")&&<button type="button" className="text-button" disabled={busy} onClick={()=>update({...settings,maps:settings.maps.map(item=>item.id===m.id?{...item,background:item.originalBackground??null}:item)})}>Reset original artwork</button>}</div>)}</div>
+      <section id="appearance-panel-maps" role="tabpanel" aria-labelledby="appearance-tab-maps" hidden={tab!=="maps"} className="admin-editor theme-media-section"><div id="map-artwork"><h2>Map artwork</h2><p>Assign backgrounds or add new locations. Choose a grid size when creating a location or resize it in the map editor.</p><div className="theme-media-assignments">{settings.maps.map(m=><div className="theme-media-assignment" key={m.id}>{m.background&&<img src={m.background} alt=""/>}<strong>{m.name}</strong>{imagePicker(`Background for ${m.name}`,m.background,src=>update({...settings,maps:settings.maps.map(item=>item.id===m.id?{...item,background:src}:item)}),"No background image")}<a className="text-button" href={`/admin/theme/maps?map=${encodeURIComponent(m.id)}`}>Edit ground, spawn &amp; transport</a>{Object.hasOwn(m,"originalBackground")&&<button type="button" className="text-button" disabled={busy} onClick={()=>update({...settings,maps:settings.maps.map(item=>item.id===m.id?{...item,background:item.originalBackground??null}:item)})}>Reset original artwork</button>}</div>)}</div>
         <p>New locations start with a center spawn and walkable ground. After saving, edit their ground and spawn, then add a transport from another map to connect them.</p>{addForm("Add a map location",newMap,setNewMap,settings.maps.length>=MAX_THEME_MAPS)}</div></section>
       <div className="appearance-save"><button className="primary" type="button" disabled={busy||!dirty||incomplete} onClick={()=>void save()}>{busy ? "Saving…" : additions.some(v => v.file) ? "Upload & save" : "Save appearances"}</button>{dirty&&<small>Changes in every tab are saved together.</small>}</div>
       {incomplete&&<p role="status">Finish each new name and image, and choose an image for every custom boss, before saving.</p>}

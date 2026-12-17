@@ -1,3 +1,4 @@
+import { mapGrid } from "../lib/map-grid.mjs";
 import { z } from "zod";
 import { lockSchema } from "../lib/inventory.mjs";
 import { entitiesSchema } from "../lib/non-player-entities.mjs";
@@ -70,6 +71,7 @@ export async function updateMap(req, state) {
               ? [
                   "id",
                   "name",
+                  "gridScale",
                   "bounds",
                   "spawn",
                   "ground",
@@ -81,7 +83,7 @@ export async function updateMap(req, state) {
                   "wall",
                   "obstacles",
                 ]
-              : ["id", "name", "bounds", "spawn", "ground", "music"]
+              : ["id", "name", "gridScale", "bounds", "spawn", "ground", "music"]
           ).includes(k),
       )
     )
@@ -91,6 +93,7 @@ export async function updateMap(req, state) {
       ...patch,
       obstacles: restoring ? patch.obstacles : [],
     };
+    if (restoring && !Object.hasOwn(patch, "gridScale")) delete next.world.maps[index].gridScale;
     if (restoring && !Object.hasOwn(patch, "originalBackground"))
       delete next.world.maps[index].originalBackground;
     if (form.has("transports")) {
@@ -166,19 +169,20 @@ export async function updateMap(req, state) {
   }
   const validated = parseTheme(next);
   const editedMap = validated.world.maps[index];
+  const { columns, rows } = mapGrid(editedMap);
   // A fully open grid has the same terrain as implicit ground if no obstacles apply.
   if (!isolated && !restoring && !editedMap.obstacles.length &&
       (editedMap.id !== validated.world.startMap || !validated.world.buildings.length) &&
-      editedMap.ground?.length === 40 * 28 &&
-      new Set(editedMap.ground.map(([x, y]) => y * 40 + x)).size === 40 * 28)
+      editedMap.ground?.length === columns * rows &&
+      new Set(editedMap.ground.map(([x, y]) => y * columns + x)).size === columns * rows)
     next.world.maps[index].ground = null;
   const moves = z
     .array(
       z
         .object({
           id: z.string(),
-          x: z.number().int().min(0).max(39),
-          y: z.number().int().min(0).max(27),
+          x: z.number().int().min(0).max(columns - 1),
+          y: z.number().int().min(0).max(rows - 1),
         })
         .strict(),
     )

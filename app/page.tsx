@@ -1,5 +1,6 @@
 "use client";
-import { drawBossIcon, challengeSize, challengeDistance, challengeTiles, challengeBounds, drawChallengeFootprint } from "@/lib/challenge-icon.mjs";
+import { BASE_COLUMNS, tileX, tileY, gridStyle, mapGrid, mapView, gridViewBox } from "@/lib/map-grid.mjs";
+import { drawBossIcon, challengeSize, challengeTiles, challengeBounds, drawChallengeFootprint } from "@/lib/challenge-icon.mjs";
 import { startPolling } from "@/lib/adaptive-poll.mjs";
 import { useBossSprites } from "./use-boss-sprites";
 import { useExplorerMotion } from "./use-explorer-motion";
@@ -21,6 +22,7 @@ import { ChallengeBriefing, ChallengeHints } from "./challenge-materials";
 import { drawCharacter, matchingSprite, MAP_AVATAR_SIZE, type SpriteImage } from "@/lib/character-artwork";
 import { administratorAppearance } from "@/lib/administrator-appearance.mjs";
 import type { EntitySummary } from "@/lib/non-player-entities";
+import { nearbyInteractions } from "@/lib/nearby-interactions.mjs";
 import { entityInInteractionRange } from "@/lib/non-player-entities.mjs";
 import { clientUuid } from "@/lib/client-uuid.mjs";
 import { savedMessageReadAt, saveMessageReadAt } from "@/lib/message-inbox.mjs";
@@ -36,7 +38,7 @@ import SolveCelebrationEffects, { MapSolveCelebration } from "./solve-celebratio
 import EntityEmojiEffects, { type ActiveEntityReaction } from "./entity-emoji-effects";
 import { useSolveCelebrations, type CelebrationProgress, type SolveCelebration } from "./use-solve-celebrations";
 import TeamSetup, { type Team } from "./team-setup";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ScoresPanel from "./scoreboard/scores-panel";
 import TeamPointGifts from "./team-point-gifts";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -279,8 +281,8 @@ function PlayerMapLayer({ map, players: reportedPlayers, challenges, pos, selfPl
               (p.crowned ? "crowned" : "")
             }
             style={{
-              left: own ? "var(--explorer-x)" : `${((tile.x + 0.5) / 40) * 100}%`,
-              top: own ? "var(--explorer-y)" : `${((tile.y + 0.5) / 28) * 100}%`,
+              left: own ? "var(--explorer-x)" : tileX(tile.x + 0.5),
+              top: own ? "var(--explorer-y)" : tileY(tile.y + 0.5),
             }}
             aria-label={`${own ? "Show emoji reactions and view player" : "View players"}: ${occupants.map((p) => p.username).join(", ")}`}
             aria-haspopup="dialog"
@@ -305,13 +307,13 @@ function PlayerMapLayer({ map, players: reportedPlayers, challenges, pos, selfPl
     {[...players, selfPlayer].filter(player => player.emote).map(player => (
       <PlayerEmoteBubble key={`${player.username}:${player.emote!.expiresAt}`} username={player.username} emote={player.emote!}
         style={{
-          left: player.username === selfPlayer.username ? "var(--explorer-x)" : `${((player.x + 0.5) / 40) * 100}%`,
-          top: player.username === selfPlayer.username ? "var(--explorer-y)" : `${((player.y + 0.5) / 28) * 100}%`,
+          left: player.username === selfPlayer.username ? "var(--explorer-x)" : tileX(player.x + 0.5),
+          top: player.username === selfPlayer.username ? "var(--explorer-y)" : tileY(player.y + 0.5),
         }} />
     ))}
-    <TeamEmojiLinks events={teamEmojis} players={players} self={selfPlayer} />
+    <TeamEmojiLinks viewBox={gridViewBox(mapGrid(mapInfo(map)))} events={teamEmojis} players={players} self={selfPlayer} />
     <EmojiComboEffects combos={emojiCombos} players={players} self={selfPlayer} />
-    <TeamEmojiNotices events={teamEmojis} combos={emojiCombos} />
+
   </>;
 }
 
@@ -376,13 +378,27 @@ export function World({
   const selectedSolved = challenges.find(q => q.id === selectedSolvedId && q.map === map && solved.includes(q.id));
   const ref = useRef<HTMLCanvasElement>(null);
   const explorerRef = useRef<HTMLCanvasElement>(null);
-  const surfaceRef = useExplorerMotion(map, pos, !!onSelect);
+  const room = mapInfo(map);
+  const [overview, setOverview] = useState(false);
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const query = window.matchMedia("(max-width: 650px)");
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  const editor = !!onSelect;
+  const view = useMemo(() => mapView(editor ? { ...room, bounds: null } : room, editor || overview, narrow),
+    [room, editor, overview, narrow]);
+  const { columns, rows } = view;
+  const surfaceRef = useExplorerMotion(map, pos, !!onSelect, view);
   const drag = useRef<{ id: string; pointerId: number; startX: number; startY: number; offsetX: number; offsetY: number; active: boolean } | null>(null);
   const suppressClick = useRef(false);
   const [dragPreview, setDragPreview] = useState<{ id: string; x: number; y: number } | null>(null);
   function tileAt(canvas: HTMLCanvasElement, clientX: number, clientY: number) {
     const r = canvas.getBoundingClientRect();
-    return { x: Math.floor((clientX - r.left) / r.width * 40), y: Math.floor((clientY - r.top) / r.height * 28) };
+    return { x: Math.floor((clientX - r.left) / r.width * columns), y: Math.floor((clientY - r.top) / r.height * rows) };
   }
   function cancelDrag() {
     if (drag.current?.active) suppressClick.current = true;
@@ -391,7 +407,24 @@ export function World({
   }
   const image = useSprite(hero.sprite);
   const bossSprites = useBossSprites(bossSpritePaths);
-  const background = useSprite(mapInfo(map)?.background || null);
+  const background = useSprite(room?.background || null);
+  // Saved painted terrain replaces the legacy obstacle rectangles. Build the
+  // floor once per room, combining neighboring tiles into horizontal spans.
+  const paintedFloor = useMemo(() => {
+    if (!room || room.background || !("ground" in room) || !Array.isArray(room.ground)) return null;
+    const path = new Path2D();
+    const cells = new Set(room.ground.map(([x, y]) => y * columns + x));
+    const { left, right, top, bottom } = room.bounds;
+    for (let y = top; y <= bottom; y++) {
+      let start = left;
+      for (let x = left; x <= right + 1; x++) {
+        if (x <= right && cells.has(y * columns + x)) continue;
+        if (start < x) path.rect(start * 24, y * 24, (x - start) * 24, 24);
+        start = x + 1;
+      }
+    }
+    return path;
+  }, [room, columns]);
   useLayoutEffect(() => {
     const ctx = explorerRef.current?.getContext("2d");
     if (!ctx) return;
@@ -407,24 +440,25 @@ export function World({
     const ctx = c.getContext("2d")!;
     const t = 24;
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, 960, 672);
+    ctx.clearRect(0, 0, c.width, c.height);
     const info = mapInfo(map);
     ctx.fillStyle = info?.wall || "#1b2e39";
-    ctx.fillRect(0, 0, 960, 672);
+    ctx.fillRect(0, 0, c.width, c.height);
     if (info) {
       const b = info.bounds;
       ctx.fillStyle = info.floor;
-      ctx.fillRect(
+      if (paintedFloor) ctx.fill(paintedFloor);
+      else ctx.fillRect(
         b.left * t,
         b.top * t,
         (b.right - b.left + 1) * t,
         (b.bottom - b.top + 1) * t,
       );
     }
-    if (background) ctx.drawImage(background, 0, 0, 960, 672);
+    if (background) ctx.drawImage(background, 0, 0, c.width, c.height);
     else if (info) {
       ctx.fillStyle = info.wall;
-      for (const b of info.obstacles)
+      if (!paintedFloor) for (const b of info.obstacles)
         ctx.fillRect(b.x * t, b.y * t, b.w * t, b.h * t);
       if (map === activeWorld.startMap)
         for (const b of buildings) {
@@ -433,6 +467,12 @@ export function World({
           ctx.fillStyle = "#d5b86d";
           ctx.fillRect(b.door.x * t, b.door.y * t, t, t);
         }
+      if (!onSelect && columns > BASE_COLUMNS) {
+        // Sparse grid lines give movement a visible reference on open terrain.
+        ctx.fillStyle = "rgba(94,136,145,0.14)";
+        for (let x = 0; x < columns; x++) ctx.fillRect(x * t, 0, 1, c.height);
+        for (let y = 0; y < rows; y++) ctx.fillRect(0, y * t, c.width, 1);
+      }
       const exit = info.exit;
       if (exit) {
         ctx.fillStyle = "#d5b86d";
@@ -441,8 +481,8 @@ export function World({
     }
     if (onSelect) {
       ctx.fillStyle = "rgba(135, 140, 145, 0.42)";
-      for (let y = 0; y < 28; y++)
-        for (let x = 0; x < 40; x++)
+      for (let y = 0; y < rows; y++)
+        for (let x = 0; x < columns; x++)
           if (!(selectionAllowed || canPlaceChallenge)(map, x, y))
             ctx.fillRect(x * t, y * t, t, t);
     }
@@ -504,16 +544,16 @@ export function World({
     if (onSelect) {
       ctx.strokeStyle = "#456d7b66";
       ctx.lineWidth = 1;
-      for (let x = 0; x <= 40; x++) {
+      for (let x = 0; x <= columns; x++) {
         ctx.beginPath();
         ctx.moveTo(x * t, 0);
-        ctx.lineTo(x * t, 672);
+        ctx.lineTo(x * t, c.height);
         ctx.stroke();
       }
-      for (let y = 0; y <= 28; y++) {
+      for (let y = 0; y <= rows; y++) {
         ctx.beginPath();
         ctx.moveTo(0, y * t);
-        ctx.lineTo(960, y * t);
+        ctx.lineTo(c.width, y * t);
         ctx.stroke();
       }
       const selected = challenges.find(q => q.id === selectedChallengeId && q.map === map);
@@ -533,7 +573,7 @@ export function World({
       ctx.fillRect(pos.x * t + 9, pos.y * t + 34, 6, 3);
     }
   }, [
-    bossSprites,
+    paintedFloor, columns, rows, bossSprites,
     background,
     map,
     pos,
@@ -547,11 +587,12 @@ export function World({
   ]);
   return (
     <div className={onSelect ? "world world-editor" : "world"}>
-      <div className="world-surface" ref={surfaceRef}>
+      <div className="map-viewport" style={{ background: room?.wall }}>
+      <div className="world-surface" ref={surfaceRef} style={{ ...gridStyle(view), width: `${columns / view.width * 100}%` }}>
         <canvas
           ref={ref}
-          width={960}
-          height={672}
+          width={columns * 24}
+          height={rows * 24}
           className={onChallengeDrop ? "challenge-drag-enabled" : undefined}
           style={dragPreview ? { cursor: "grabbing" } : undefined}
           tabIndex={onSelect ? 0 : undefined}
@@ -595,12 +636,12 @@ export function World({
                   const r = e.currentTarget.getBoundingClientRect();
                   onSelect(
                     Math.min(
-                      39,
-                      Math.floor(((e.clientX - r.left) / r.width) * 40),
+                      columns - 1,
+                      Math.floor(((e.clientX - r.left) / r.width) * columns),
                     ),
                     Math.min(
-                      27,
-                      Math.floor(((e.clientY - r.top) / r.height) * 28),
+                      rows - 1,
+                      Math.floor(((e.clientY - r.top) / r.height) * rows),
                     ),
                   );
                 }
@@ -621,8 +662,8 @@ export function World({
                   if (d) {
                     e.preventDefault();
                     onSelect(
-                      Math.max(0, Math.min(39, pos.x + d[0])),
-                      Math.max(0, Math.min(27, pos.y + d[1])),
+                      Math.max(0, Math.min(columns - 1, pos.x + d[0])),
+                      Math.max(0, Math.min(rows - 1, pos.y + d[1])),
                     );
                   }
                 }
@@ -637,18 +678,19 @@ export function World({
         {!onSelect && <div className={`explorer-sprite${hero.administrator ? " is-administrator" : ""}`} aria-hidden="true">
           <canvas ref={explorerRef} width={960} height={672} />
         </div>}
+        {!onSelect && view.canFollow && overview && <div className="overview-position" aria-hidden="true" />}
         {!onSelect && <div className="solved-challenge-layer" aria-label="Solved challenges on this map">
           {challenges.filter(q => q.map === map && solved.includes(q.id)).map(q => (
             <button key={q.id} type="button" className="solved-challenge-marker"
               aria-label={`Show solved challenge name at ${q.location.x}, ${q.location.y}`}
               aria-haspopup="dialog" onClick={() => setSelectedSolvedId(q.id)}
-              style={{left:`${q.location.x / 40 * 100}%`,top:`${q.location.y / 28 * 100}%`,width:`${challengeSize(q) / 40 * 100}%`,height:`${challengeSize(q) / 28 * 100}%`}}>
+              style={{left:tileX(q.location.x),top:tileY(q.location.y),width:tileX(challengeSize(q)),height:tileY(challengeSize(q))}}>
               <svg className="solved-challenge-check" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#102c25"/><path d="M4 8l3 3 5-6" fill="none" stroke="#4ade80" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
             </button>
           ))}
         </div>}
         {!onSelect && solveShines.map((shine) => (
-          <div key={shine.key} className="challenge-solve-shine" role="status" aria-label="A challenge was solved" style={{ left: `${((shine.x + 0.5) / 40) * 100}%`, top: `${((shine.y + 0.5) / 28) * 100}%` }}>✦</div>
+          <div key={shine.key} className="challenge-solve-shine" role="status" aria-label="A challenge was solved" style={{ left: tileX(shine.x + 0.5), top: tileY(shine.y + 0.5) }}>✦</div>
         ))}
         {!onSelect && solveShines.length > 0 && (
           <div key={`${map}:${solveShines.at(-1)!.key}`} className="map-solve-flash" aria-hidden="true" />
@@ -663,9 +705,15 @@ export function World({
         />}
         {!onSelect && <>
           <MapSolveCelebration celebration={solveCelebration} map={map} world={activeWorld} />
-          <EntityEmojiEffects active={entityReaction} map={map} pos={pos} />
+          <EntityEmojiEffects viewBox={gridViewBox(view)} active={entityReaction} map={map} pos={pos} />
         </>}
       </div>
+      </div>
+      {!onSelect && <TeamEmojiNotices events={teamEmojis} combos={emojiCombos} />}
+      {!onSelect && view.canFollow && <button type="button" className="map-zoom"
+        onClick={() => setOverview(value => !value)}>
+        {overview ? "Follow player" : "Full map"}
+      </button>}
       {!onSelect && <Dialog open={!!selectedSolved} onOpenChange={open => { if (!open) setSelectedSolvedId(null); }}>
         <DialogContent className="challenge-dialog"><DialogHeader><DialogTitle>{selectedSolved?.object}</DialogTitle><DialogDescription>You have solved this challenge.</DialogDescription></DialogHeader></DialogContent>
       </Dialog>}
@@ -770,7 +818,7 @@ export default function Game() {
     const timeout=setTimeout(()=>setEntityReaction(null),Math.max(0,entityReaction.expiresAt-Date.now()));
     return()=>clearTimeout(timeout);
   },[entityReaction]);
-  const [nearbyOptions, setNearbyOptions] = useState<{ entities: EntitySummary[]; challenges: Challenge[] } | null>(null);
+  const [choosingInteraction, setChoosingInteraction] = useState(false);
   const [cutsceneQueue, setCutsceneQueue] = useState<Cutscene[]>([]);
   const cutsceneRequests = useRef(new Set<string>());
   const playbackSession = useRef(0);
@@ -800,7 +848,7 @@ export default function Game() {
     }
   }
   function openChallenge(q: Challenge) {
-    setNearbyOptions(null);
+    setChoosingInteraction(false);
     playEventSound("discovery");
     const session = playbackSession.current;
     setActive(q);
@@ -835,7 +883,7 @@ export default function Game() {
     [selectedTeam, setSelectedTeam] = useState<string | null>(null),
     [teamMessageMode, setTeamMessageMode] = useState<"text" | "emoji">("emoji"),
     [readMessagesAt, setReadMessagesAt] = useState(0);
-  const solveCelebrations = useSolveCelebrations(cutsceneOpen || !!active || inventoryOpen || !!lockedTransport || !!talkingTo || !!nearbyOptions || scoreboardOpen || !!playerTile || teamPanelOpen);
+  const solveCelebrations = useSolveCelebrations(cutsceneOpen || !!active || inventoryOpen || !!lockedTransport || !!talkingTo || choosingInteraction || scoreboardOpen || !!playerTile || teamPanelOpen);
   const personalMutes = usePersonalMutes(user?.username, !!playerTile || teamPanelOpen);
   function openTeam(id: string | null, mode: "text" | "emoji" = "emoji") {
     setSelectedTeam(id);
@@ -899,11 +947,6 @@ export default function Game() {
     const journal = [...d.challenges, ...(d.archivedChallenges ?? [])];
     solveCelebrations.observe(d.celebrationProgress, journal);
     setArchivedChallenges(d.archivedChallenges ?? []);
-    setNearbyOptions(current => {
-      if (!current) return null;
-      const remaining = current.challenges.filter(q => d.challenges.some(c => c.id === q.id));
-      return remaining.length || current.entities.length ? { ...current, challenges: remaining } : null;
-    });
     setEntities(d.entities || []);
     setDesigns(d.designs || {});
     setInventory(d.inventory || {keys:[],incantations:[]});
@@ -1130,7 +1173,7 @@ export default function Game() {
     playEventSound("footsteps");
   }
   const canMove = !!user && (canAdmin || !!team) && !active && !cutscene &&
-    !inventoryOpen && !lockedTransport && !talkingTo && !nearbyOptions && !teamPanelOpen && !playerTile;
+    !inventoryOpen && !lockedTransport && !talkingTo && !choosingInteraction && !teamPanelOpen && !playerTile;
   function move(dx: number, dy: number) {
     if (!canMove) return;
     const next = crossTile(place, dx, dy);
@@ -1154,23 +1197,34 @@ export default function Game() {
     }
     setLockedTransport(null);
   }
-  function search() {
-    if (active || cutscene || inventoryOpen || lockedTransport || talkingTo || nearbyOptions) return;
-    const nearbyChallenges = challenges.filter(
-      (c) =>
-        c.map === map &&
-        !solved.includes(c.id) &&
-        challengeDistance(c, pos) <= 2,
-    );
-    const nearbyEntities = entities.filter(e => entityInInteractionRange(e, map, pos.x, pos.y));
-    if (nearbyEntities.length) {
-      if (nearbyEntities.length + nearbyChallenges.length > 1) setNearbyOptions({ entities: nearbyEntities, challenges: nearbyChallenges });
-      else { setTalkingTo(nearbyEntities[0]); playEventSound("interaction"); }
-      return;
+  const { options: nearby, prompts } = useMemo(() => nearbyInteractions({
+    map, pos, entities, challenges, solved, designs, unlocked: unlockedTransports,
+    transitionAt: showing3D ? transitionAt : undefined,
+  }), [map, pos, entities, challenges, solved, designs, unlockedTransports, showing3D]);
+  // A teammate can finish the last available challenge while the chooser is open.
+  if (choosingInteraction && !nearby.length) setChoosingInteraction(false);
+
+  function interact(key: string, fromSearch = false) {
+    // Resolve again against the current tile and game state when a tap ends.
+    const option = nearby.find(item => item.key === key);
+    if (!option || (!fromSearch && (!canMove || option.hidden))) return;
+    setChoosingInteraction(false);
+    if (option.direction) {
+      crossTile(place, option.direction.dx, option.direction.dy);
+    } else if (option.kind === "entity") {
+      const entity = entities.find(e => e.id === option.id);
+      if (entity) { setTalkingTo(entity); playEventSound("interaction"); }
+    } else {
+      const challenge = challenges.find(c => c.id === option.id);
+      if (challenge) openChallenge(challenge);
     }
-    const q = nearbyChallenges[0];
-    if (q) {
-      openChallenge(q);
+  }
+  function search() {
+    if (!canMove) return;
+    if (nearby.length > 1 && (showing3D || nearby.some(option => option.kind === "entity"))) {
+      setChoosingInteraction(true);
+    } else if (nearby.length) {
+      interact(nearby[0].key, true);
     } else if (
       config?.theme.title === "North Pole Quest" &&
       map === "castle" &&
@@ -1185,7 +1239,8 @@ export default function Game() {
       setNotice(
         expeditionComplete
           ? "All treasures found! Your expedition is complete."
-          : "Nothing here yet. Search near a sparkle or a character’s speech bubble.",
+          : showing3D ? "Move closer to a character or a glowing object. Search for hidden items underfoot."
+            : "Nothing here yet. Search near a sparkle or a character’s speech bubble.",
       );
     }
   }
@@ -1244,7 +1299,9 @@ export default function Game() {
     lockedTransport,
     talkingTo,
     entities,
-    nearbyOptions,
+    choosingInteraction,
+    showing3D,
+    nearby,
     config,
     unlockedTransports,
     map,
@@ -1521,7 +1578,7 @@ export default function Game() {
                   setInventoryOpen(false);
                   setLockedTransport(null);
                   setTalkingTo(null);
-                  setNearbyOptions(null);
+                  setChoosingInteraction(false);
                   setUser(null);
                   setImmersive(false);
                   setTeamPanelOpen(false);
@@ -1739,6 +1796,9 @@ export default function Game() {
               <ImmersiveMap
                 scene={scene}
                 designs={designs}
+                unlockedRoutes={unlockedTransports}
+                prompts={prompts}
+                onInteract={interact}
                 playerId={chosen.id}
                 dance={dance}
                 self={selfPlayer}
@@ -1809,8 +1869,11 @@ export default function Game() {
               <button type="button" aria-haspopup="dialog" aria-keyshortcuts={showing3D ? "I" : undefined} onClick={() => setInventoryOpen(true)}>
                 <Backpack size={16} aria-hidden="true" /> <span className="hud-detail">Inventory{inventory.keys.length + inventory.incantations.length > 0 ? ` (${inventory.keys.length + inventory.incantations.length})` : ""}</span>{showing3D && <kbd>I</kbd>}
               </button>
-              <button type="button" onClick={search} aria-keyshortcuts="Enter">
-                <Sparkles size={16} /> <span className="hud-search-label">Search<span className="hud-detail"> nearby</span></span> <kbd>Enter</kbd>
+              <button type="button" onClick={search} aria-keyshortcuts="Enter"
+                title={showing3D && prompts.length === 1 ? prompts[0].label : undefined}>
+                <Sparkles size={16} /> <span className="hud-search-label">{showing3D && prompts.length
+                  ? prompts.length > 1 ? "Choose" : prompts[0].action
+                  : <>Search<span className="hud-detail"> nearby</span></>}</span> <kbd>Enter</kbd>
               </button>
             </div>
             </div>
@@ -1885,7 +1948,7 @@ export default function Game() {
                 setPlayerTile(null);
                 setActive(null);
                 setTalkingTo(null);
-                setNearbyOptions(null);
+                setChoosingInteraction(false);
                 setLockedTransport(null);
               }} />}
             </div>
@@ -1960,11 +2023,12 @@ export default function Game() {
           }
           setTalkingTo(null);
         }} />}
-      <Dialog open={!!nearbyOptions} onOpenChange={open => { if (!open) setNearbyOptions(null); }}>
+      <Dialog open={choosingInteraction} onOpenChange={setChoosingInteraction}>
         <DialogContent className="entity-dialogue" aria-describedby="nearby-interaction-help">
-          <DialogTitle>Search nearby</DialogTitle><p id="nearby-interaction-help">Choose a character to speak with or a challenge to open.</p>
-          <div className="entity-dialogue-choices">{nearbyOptions?.entities.map(e => <button type="button" className="secondary-button" key={e.id} onClick={() => { setNearbyOptions(null); setTalkingTo(e); playEventSound("interaction"); }}>Talk to {e.name}</button>)}
-            {nearbyOptions?.challenges.map(q => <button type="button" className="secondary-button" key={q.id} onClick={() => openChallenge(q)}>Open {q.object}</button>)}
+          <DialogTitle>Search nearby</DialogTitle><p id="nearby-interaction-help">Choose what to interact with.</p>
+          <div className="entity-dialogue-choices">
+            {nearby.map(option => <button type="button" className="secondary-button" key={option.key}
+              onClick={() => interact(option.key, true)}>{option.label}</button>)}
           </div>
         </DialogContent>
       </Dialog>

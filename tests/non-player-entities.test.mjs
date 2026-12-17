@@ -276,7 +276,10 @@ test('entity sizes reserve every tile and use the full perimeter for interaction
     const world=createWorld(theme.world),large={...entity,size:3,location:{x:14,y:20}};
     assert.equal(entitiesSchema.parse([entity])[0].size,1);
     for(const size of [1,2,3])assert.equal(entitiesSchema.parse([{...entity,size}])[0].size,size);
-    for(const patch of [{size:4},{size:2,location:{x:39,y:20}},{size:3,location:{x:16,y:26}}])assert.throws(()=>entitiesSchema.parse([{...entity,...patch}]));
+    for(const patch of [{size:4},{size:2,location:{x:159,y:20}},{size:3,location:{x:16,y:110}}])assert.throws(()=>entitiesSchema.parse([{...entity,...patch}]));
+    // A character can fit the largest supported grid but overhang a 1× world.
+    for(const patch of [{size:2,location:{x:39,y:20}},{size:3,location:{x:16,y:26}}])
+      assert.throws(()=>parseTheme({...theme, world:{...theme.world, entities:[{...entity,...patch}]}}), /allocation/);
     assert.throws(()=>entitiesSchema.parse([large,{...entity,id:'overlap',location:{x:16,y:22}}]));
     assert.equal(entityLocationAvailable(world,challenges,[large],'town',14,20,large.id),true);
     assert.equal(entityLocationAvailable(world,[{...challenges[0],location:{x:16,y:22}}],[large],'town',14,20,large.id),false);

@@ -1,4 +1,5 @@
 "use client";
+import { tileX, tileY } from "@/lib/map-grid.mjs";
 import { useId, type CSSProperties } from "react";
 import type { EntityEmojiInteraction, EntityEmojiReaction, EntitySummary } from "@/lib/non-player-entities";
 import { EMOJI_DELIVERY_COLORS } from "@/lib/player-emotes.mjs";
@@ -18,19 +19,19 @@ export function EntityReactionAnimation({ effect }: { effect: EntityEmojiInterac
   </div>;
 }
 
-export default function EntityEmojiEffects({ active, map, pos }: { active:ActiveEntityReaction | null; map:string; pos:{x:number;y:number} }) {
+export default function EntityEmojiEffects({ viewBox, active, map, pos }: { viewBox: string; active:ActiveEntityReaction | null; map:string; pos:{x:number;y:number} }) {
   const arrow = useId();
   if (!active || active.entity.map !== map) return null;
   const {entity,reaction}=active, size=entity.size || 1;
   const x1=(pos.x+.5)*25,y1=(pos.y+.5)*25,x2=(entity.location.x+size/2)*25,y2=(entity.location.y+size/2)*25;
   const path=`M ${x1} ${y1} Q ${(x1+x2)/2} ${Math.min(y1,y2)-32} ${x2} ${y2}`;
   return <div key={active.id} className="entity-emoji-effects">
-    <svg viewBox="0 0 1000 700" preserveAspectRatio="none" className="entity-emoji-delivery" aria-hidden="true">
+    <svg viewBox={viewBox} preserveAspectRatio="none" className="entity-emoji-delivery" aria-hidden="true">
       <defs><marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10Z" fill="#a6e9ff" /></marker></defs>
       <path d={path} className="entity-emoji-path" markerEnd={`url(#${arrow})`} />
       <text className="entity-emoji-flight" textAnchor="middle" dominantBaseline="central">{reaction.emoji}<animateMotion path={path} dur="1.4s" repeatCount="indefinite" /></text>
     </svg>
-    <div className="entity-reaction-anchor" aria-hidden="true" style={{left:`${(entity.location.x+size/2)/40*100}%`,top:`${entity.location.y/28*100}%`}}>
+    <div className="entity-reaction-anchor" aria-hidden="true" style={{left:tileX(entity.location.x+size/2),top:tileY(entity.location.y)}}>
       <span className="entity-reaction-emoji">{reaction.emoji}</span><EntityReactionAnimation effect={reaction.effect} />
     </div>
     {reaction.matched ? <section className="entity-reaction-caption" role="status" aria-live="polite">

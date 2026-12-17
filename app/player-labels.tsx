@@ -9,7 +9,7 @@ import { PlayerEmoteBubble, type PlayerEmote } from "./player-emotes";
 import { EntityReactionAnimation, type ActiveEntityReaction } from "./entity-emoji-effects";
 import type { TeamEmojiEvent } from "./team-emoji-effects";
 import type { ChatDelivery, NearbyPlayer } from "./use-player-presence";
-import { useEffect, useId, useState, type Ref } from "react";
+import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
 
 type Anchors = Map<string, { x: number; y: number; chestY: number; distance: number }>;
 
@@ -38,10 +38,16 @@ export function positionPlayerLabels(layer: HTMLDivElement | null, anchors: Anch
   });
   const positions = new Map(placePlayerLabels(labels, width).map(p => [p.username, p]));
   for (const tag of tags) {
-    const position = positions.get(tag.dataset.anchor!);
+    const anchor = tag.dataset.anchor!;
+    const position = positions.get(anchor);
     tag.style.visibility = position ? "visible" : "hidden";
-    if (position) tag.style.transform =
-      `translate3d(${Math.round(position.left)}px, ${Math.round(position.bottom)}px, 0) translateY(-100%)`;
+    if (!position) continue;
+    tag.style.transform = `translate3d(${Math.round(position.left)}px, ${Math.round(position.bottom)}px, 0) translateY(-100%)`;
+    // A prompt clamped to the screen edge should still point at its object.
+    if (anchor.startsWith("interaction:")) {
+      const offset = anchors.get(anchor)!.x * width - position.left;
+      tag.style.setProperty("--pointer-x", Math.round(offset) + "px");
+    }
   }
 }
 
@@ -95,8 +101,9 @@ function ChatRoute({ route }: { route: Route }) {
   </g>;
 }
 
-export function PlayerLabels({ ref, players, self, events, links = [], entityReaction, onPlayer }: {
+export function PlayerLabels({ children, ref, players, self, events, links = [], entityReaction, onPlayer }: {
   entityReaction: ActiveEntityReaction | null;
+  children?: ReactNode;
   ref: Ref<HTMLDivElement>;
   players: NearbyPlayer[];
   self?: NearbyPlayer;
@@ -123,7 +130,8 @@ export function PlayerLabels({ ref, players, self, events, links = [], entityRea
     messages.set(self.username, { emoji: entityReaction.reaction.emoji, expiresAt: entityReaction.expiresAt });
   const own = self && bubble(self);
   const routes: Route[] = chatLinks(players, self, [...events, ...links], entityReaction);
-  return <div className="player-labels" ref={ref} role="group" aria-label="Players in view">
+  return <div className="player-labels" ref={ref} role="group" aria-label="Players and interactions in view">
+    {children}
     {routes.length > 0 && <svg className="chat-routes" aria-hidden="true">
       {routes.map(route => <ChatRoute key={route.key} route={route} />)}
     </svg>}

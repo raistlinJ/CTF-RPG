@@ -1,10 +1,11 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { cameraOrigin, mapView } from "@/lib/map-grid.mjs";
 import { MOVE_INTERVAL } from "@/lib/player-movement.mjs";
 
 /** Animate presentation only; collisions, interactions and presence keep integer tiles. */
-export function useExplorerMotion(map: string, pos: { x: number; y: number }, immediate: boolean) {
+export function useExplorerMotion(map: string, pos: { x: number; y: number }, immediate: boolean, view: ReturnType<typeof mapView>) {
   const { x, y } = pos;
   const surface = useRef<HTMLDivElement>(null);
   const motion = useRef({ map, target: pos, current: pos });
@@ -20,8 +21,10 @@ export function useExplorerMotion(map: string, pos: { x: number; y: number }, im
     motion.current = { map, target, current: from };
     function paint(point: { x: number; y: number }) {
       motion.current.current = point;
-      element!.style.setProperty("--explorer-x", `${(point.x + 0.5) / 40 * 100}%`);
-      element!.style.setProperty("--explorer-y", `${(point.y + 0.5) / 28 * 100}%`);
+      const { x, y } = cameraOrigin(view, point);
+      element!.style.transform = `translate3d(${-x / view.columns * 100}%, ${-y / view.rows * 100}%, 0)`;
+      element!.style.setProperty("--explorer-x", `${(point.x + 0.5) / view.columns * 100}%`);
+      element!.style.setProperty("--explorer-y", `${(point.y + 0.5) / view.rows * 100}%`);
     }
     if (!animate) { paint(target); return; }
     const start = performance.now();
@@ -33,6 +36,6 @@ export function useExplorerMotion(map: string, pos: { x: number; y: number }, im
     }
     frame = requestAnimationFrame(update);
     return () => cancelAnimationFrame(frame);
-  }, [map, x, y, immediate]);
+  }, [map, x, y, immediate, view]);
   return surface;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { tileX, tileY } from "@/lib/map-grid.mjs";
 import type { CSSProperties } from "react";
 import { Crown, Link2, Sparkles, Trophy, X } from "lucide-react";
 import { celebrationLandmark } from "@/lib/solve-celebrations.mjs";
@@ -35,8 +36,8 @@ export function MapSolveCelebration({ celebration, map, world }: { celebration: 
   return <div key={celebration.id} className={`map-celebration tier-${celebration.tier}`} aria-hidden="true">
     <div className="map-celebration-frame" />
     {celebration.tier >= 3 && <div className="map-celebration-landmark" style={{
-      left: `${landmark.x / 40 * 100}%`, top: `${landmark.y / 28 * 100}%`,
-      width: `${landmark.w / 40 * 100}%`, height: `${landmark.h / 28 * 100}%`,
+      left: tileX(landmark.x), top: tileY(landmark.y),
+      width: tileX(landmark.w), height: tileY(landmark.h),
     }}><span>✦</span></div>}
   </div>;
 }

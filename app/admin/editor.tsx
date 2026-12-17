@@ -1,8 +1,9 @@
 "use client";
+import { mapGrid } from "@/lib/map-grid.mjs";
 import AdminHeader from "./admin-header";
 import ChallengeMarkdown from "../challenge-markdown";
 import {CHALLENGE_FILE_LIMIT} from "@/lib/pack-limits.mjs";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Save,
@@ -24,7 +25,7 @@ import {
 } from "@/lib/world-data.mjs";
 import { BOSS_STYLES, themeBossStyles, challengeTiles, challengeSize, drawBossIcon } from "@/lib/challenge-icon.mjs";
 import { useBossSprites } from "../use-boss-sprites";
-import { challengeLocationAvailable, findChallengeLocation } from "@/lib/challenge-placement.mjs";
+import { challengeLocationAvailable, findChallengeLocation, placementFilter } from "@/lib/challenge-placement.mjs";
 import type { EntityCharacter, EntitySummary } from "@/lib/non-player-entities";
 import {
   Select,
@@ -159,7 +160,10 @@ export default function Admin() {
   const [uploadingVideo, setUploadingVideo] = useState<"discoveryVideo" | "solveVideo" | null>(null);
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const uploading = !!uploadingVideo || uploadingFiles;
-  const placementWorld = createWorld(activeWorld);
+  const world = activeWorld;
+  const placementWorld = useMemo(() => createWorld(world), [world]);
+  const canPlaceDraft = useMemo(() => draft && placementFilter(placementWorld, catalog, draft.map, editingId, draft),
+    [placementWorld, catalog, draft, editingId]);
   let filterError = "";
   let pattern: RegExp | null = null;
   if (useRegex && challengeQuery) {
@@ -684,7 +688,7 @@ export default function Admin() {
                     solved={[]}
                     onMove={noop}
                     onSelect={selectTile}
-                    selectionAllowed={(map, x, y) => challengeLocationAvailable(placementWorld, catalog, map, x, y, editingId, draft)}
+                    selectionAllowed={(_, x, y) => !!canPlaceDraft?.(x, y)}
                     selectedChallengeId={draft.id}
                     onChallengeDrop={!busy && !uploading && editingId ? (id, x, y) => {
                       if (id === editingId) void moveChallenge(draft.map, { x, y });
@@ -772,7 +776,7 @@ export default function Admin() {
                     <input
                       type="number"
                       min={0}
-                      max={39}
+                      max={mapGrid(mapInfo(draft.map)).columns - 1}
                       required
                       value={draft.location.x}
                       onChange={(e) =>
@@ -790,7 +794,7 @@ export default function Admin() {
                     <input
                       type="number"
                       min={0}
-                      max={27}
+                      max={mapGrid(mapInfo(draft.map)).rows - 1}
                       required
                       value={draft.location.y}
                       onChange={(e) =>

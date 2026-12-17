@@ -40,7 +40,7 @@ async function plan(entries,digest,options,{db,config,theme,themeRevision,challe
  if(options.teams&&!options.users)throw Error('Import users when importing team memberships.');
  const dependencyPlan=planCtfdDependencies(sourceChallenges,prefix),placed=new Set();
  const assets=new Map(),newChallenges=[],occupied=new Set(challenges.flatMap(c=>challengeTiles(c).map(p=>`${c.map}:${p.x},${p.y}`))),world=createWorld(theme.world),spaces=[];
- for(const m of theme.world.maps)for(let y=0;y<28;y++)for(let x=0;x<40;x++)if(world.canPlaceChallenge(m.id,x,y)&&!occupied.has(`${m.id}:${x},${y}`))spaces.push({map:m.id,location:{x,y}});
+ for(const m of theme.world.maps)for(let y=m.bounds.top;y<=m.bounds.bottom;y++)for(let x=m.bounds.left;x<=m.bounds.right;x++)if(world.canPlaceChallenge(m.id,x,y)&&!occupied.has(`${m.id}:${x},${y}`))spaces.push({map:m.id,location:{x,y}});
  let seed=parseInt(digest.slice(0,8),16)||1;const random=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return(seed>>>0)/4294967296;};for(let i=spaces.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[spaces[i],spaces[j]]=[spaces[j],spaces[i]];}
  const excluded=[];let assetSize=0;const oldPaths=new Set(challenges.flatMap(c=>c.downloads.map(d=>d.url)).filter(p=>p.startsWith('/')));
  for(const path of oldPaths){const bytes=await readAsset(path,assetStore,readBaseAsset);if(bytes)assetSize+=bytes.length;}
@@ -83,9 +83,9 @@ async function plan(entries,digest,options,{db,config,theme,themeRevision,challe
   notes.forEach(note=>warnings.push(name+': '+note));
   const definition={id:prefix+cid,...position,dependsOn:dependency.dependsOn,object:name,region:String(row.category||'CTFd'),text,points,flags:rules.map(r=>r.value),...(rules.length?{flagRules:rules}:{}),caseSensitive:rules.every(r=>r.caseSensitive),grading:review&&(!rules.length||rules.length!==sourceFlags.length||row.logic&&row.logic!=='any')?'manual':'automatic',visibility:review||row.state!=='visible'?'hidden':'visible',hints:convertedHints,downloads,ctfd:{challenge:row,files:sourceFiles,flags:sourceFlags,hints:sourceHints,tags:sourceTags,solutions:table(entries,"solutions").filter(s=>String(s.challenge_id)===cid),notes}};
   if(challenges.some(c=>c.id===definition.id))throw Error('An imported challenge ID conflicts with existing content.');
-  newChallenges.push(parseChallenges(stringify({challenges:[definition]}),theme.world.maps.map(m=>m.id),false,[...challenges.map(c=>c.id),...sourceChallenges.map(c=>prefix+id(c.id))])[0]);placed.add(cid);
+  newChallenges.push(parseChallenges(stringify({challenges:[definition]}),theme.world.maps,false,[...challenges.map(c=>c.id),...sourceChallenges.map(c=>prefix+id(c.id))])[0]);placed.add(cid);
  }
- parseChallenges(stringify({challenges:[...challenges,...newChallenges]}),theme.world.maps.map(m=>m.id));
+ parseChallenges(stringify({challenges:[...challenges,...newChallenges]}),theme.world.maps);
  const names=new Set([...current.users.map(u=>u.username),...config.accounts.users.map(u=>u.username)]),teamNames=new Set(current.teams.map(t=>t.name_key)),users=sourceUsers.map(u=>({sourceId:id(u.id),sourceName:String(u.name||''),id:prefix+'user-'+id(u.id),username:username(u.name,id(u.id),names),teamId:u.team_id===null||u.team_id===undefined?null:String(u.team_id),disabled:!!u.banned,wasAdmin:u.type==='admin'})),teams=sourceTeams.map(t=>({sourceId:id(t.id),sourceName:String(t.name||''),id:prefix+'team-'+id(t.id),name:teamName(t.name,id(t.id),teamNames),banned:!!t.banned})),teamById=new Map(teams.map(t=>[t.sourceId,t]));
  for(const u of users){if(teamById.get(u.teamId)?.banned)u.disabled=true;if(u.teamId&&!teamById.has(u.teamId)){warnings.push(u.sourceName+': team association not imported.');u.teamId=null;}if(u.wasAdmin)warnings.push(u.sourceName+': imported as a student; promote through Accounts if needed.');}
  const requiredMax=Math.max(current.limit,...teams.map(t=>users.filter(u=>u.teamId===t.sourceId).length));if(requiredMax>100)throw Error('An imported team exceeds the supported 100-member limit.');

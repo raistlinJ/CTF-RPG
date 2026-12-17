@@ -22,13 +22,13 @@ export function TeamEmojiNotices({ events, combos = [] }: { events: TeamEmojiEve
   </div>;
 }
 
-export function TeamEmojiLinks({ events, players, self }: { events: TeamEmojiEvent[]; players: NearbyPlayer[]; self?: NearbyPlayer }) {
+export function TeamEmojiLinks({ viewBox, events, players, self }: { viewBox: string; events: TeamEmojiEvent[]; players: NearbyPlayer[]; self?: NearbyPlayer }) {
   const markerId = useId();
   const deliveries = events.flatMap(event => teamEmojiConnections(event, players, self).map(({ from, to }: { from: NearbyPlayer; to: NearbyPlayer }) => ({ event, from, to, key: `${event.id}:${to.username}` })));
   const colors: string[] = emojiDeliveryColors(deliveries.map(delivery => delivery.key));
   const lanes = new Map<string, number>();
   if (!deliveries.length) return null;
-  return <svg className="team-emoji-link-layer" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-label="Emoji deliveries">
+  return <svg className="team-emoji-link-layer" viewBox={viewBox} preserveAspectRatio="none" aria-label="Emoji deliveries">
     <defs>
       {colors.map((color, index) => <marker key={index} id={`${markerId}-${index}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M 0 0 L 10 5 L 0 10 Z" fill={color} /></marker>)}
     </defs>

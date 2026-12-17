@@ -208,7 +208,7 @@ export function validateSnapshot(input) {
   if (snapshot.theme) snapshot.theme = parseTheme(snapshot.theme, {allowLegacyAudio:true});
   snapshot.challenges = parseChallenges(
     stringify({ challenges: snapshot.challenges }),
-    snapshot.theme?.world.maps.map((m) => m.id),
+    snapshot.theme?.world.maps,
   );
   validateProgressionDependencies(snapshot.challenges, (snapshot.theme || defaultTheme(snapshot.config)).world.entities || []);
   if (new Set(snapshot.entityActivations.map(a => `${a.user}\0${a.entity}`)).size !== snapshot.entityActivations.length) throw Error("Duplicate entity activations in backup.");

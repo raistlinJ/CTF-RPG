@@ -1,4 +1,6 @@
 "use client";
+import GridSize from "./grid-size";
+import { gridStyle, mapGrid, resizeGrid } from "@/lib/map-grid.mjs";
 import { drawBossIcon, challengeTiles, challengeBounds, drawChallengeFootprint } from "@/lib/challenge-icon.mjs";
 import { useBossSprites } from "../use-boss-sprites";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -26,6 +28,7 @@ import { KEY_COLORS } from "@/lib/inventory-data.mjs";
 import { MAX_THEME_TRANSPORTS } from "@/lib/pack-limits.mjs";
 type TransportLock = { type: "key"; color: string } | { type: "incantation"; phrase: string };
 type MapData = (typeof activeWorld.maps)[number] & {
+  gridScale?: number;
   ground?: [number, number][] | null;
   originalBackground?: string | null;
   music?: string | null;
@@ -153,13 +156,16 @@ export default function MapSettings({
     window.addEventListener("blur", cancelGesture);
     return () => window.removeEventListener("blur", cancelGesture);
   }, [cancelGesture]);
+  const { columns, rows, scale } = mapGrid(map);
+  const [detail, setDetail] = useState(false);
   const [initialState, setInitialState] = useState("");
   function reset() {
     cancelGesture();
     const engine = createWorld(world),
       next = new Set<string>();
-    for (let y = 0; y < 28; y++)
-      for (let x = 0; x < 40; x++)
+    const { columns, rows } = mapGrid(original);
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < columns; x++)
         if (!engine.terrainBlocked(mapId, x, y)) next.add(`${x},${y}`);
     setMap(structuredClone(original));
     setCells(next);
@@ -183,7 +189,9 @@ export default function MapSettings({
     lastPaint.current = null;
     setInitialState(JSON.stringify([original, [...next].sort(), world.transports || [], world.portalOverrides || [], {}]));
   }
-  const mapLayoutDirty = !!initialState && initialState !== JSON.stringify([map, [...cells].sort(), transports, portalOverrides, moves]);
+  const mapLayoutDirty = useMemo(() => !!initialState &&
+    initialState !== JSON.stringify([map, [...cells].sort(), transports, portalOverrides, moves]),
+    [initialState, map, cells, transports, portalOverrides, moves]);
   const entitiesDirty = JSON.stringify(entities) !== JSON.stringify(world.entities || []);
   const layoutDirty = mapLayoutDirty || entitiesDirty;
   const dirty = layoutDirty;
@@ -237,6 +245,27 @@ export default function MapSettings({
     ...(!entityValidation.success ? entityValidation.error.issues.map(i => `Character ${i.path[0] === undefined ? "" : Number(i.path[0]) + 1}: ${i.message}`) : []),
     ...entities.flatMap(e => !characters.some(c => c.id === e.characterId) || !entityLocationAvailable(engine, placements, entities, e.map, e.location.x, e.location.y, e.id) ? [`${e.name || "Character"} needs a valid appearance and a free footprint away from challenges, spawns, doors and transport.`] : []),
   ];
+  function changeSize(gridScale: number) {
+    const next = mapGrid({ gridScale });
+    if (gridScale < scale) {
+      const outside = ({ x, y }: { x: number; y: number }) => x >= next.columns || y >= next.rows;
+      if (outside(map.spawn) || (map.exit && outside(map.exit)) ||
+          placements.some(c => c.map === mapId && challengeTiles(c).some(outside)) ||
+          entities.some(e => e.map === mapId && outside({ x: e.location.x + entitySize(e) - 1, y: e.location.y + entitySize(e) - 1 })) ||
+          engine.transportTiles(mapId).some(outside) || engine.portals.some(p => p.map === mapId && outside(p.location))) {
+        setError("Move the spawn, exits, characters, challenges and transports inside the smaller grid first.");
+        return;
+      }
+      if (!window.confirm("Shrink the map? Painted ground outside the smaller grid will be trimmed from this draft.")) return;
+    }
+    const resized = resizeGrid(map, cells, gridScale);
+    setMap({ ...map, gridScale, bounds: resized.bounds });
+    setCells(resized.ground);
+    setCursor(map.spawn);
+    setDetail(false);
+    setError("");
+    setMessage("");
+  }
   function updateEntity(entity: NonPlayerEntity) {
     setEntities(all => all.map(e => e.id === entity.id ? entity : e)); setMessage(""); setError("");
   }
@@ -354,10 +383,10 @@ export default function MapSettings({
       if (cancelled || !canvas.current) return;
       const ctx = canvas.current.getContext("2d")!;
       ctx.fillStyle = map.floor;
-      ctx.fillRect(0, 0, 960, 672);
-      if (img) ctx.drawImage(img, 0, 0, 960, 672);
-      for (let y = 0; y < 28; y++)
-        for (let x = 0; x < 40; x++) {
+      ctx.fillRect(0, 0, columns * 24, rows * 24);
+      if (img) ctx.drawImage(img, 0, 0, columns * 24, rows * 24);
+      for (let y = 0; y < rows; y++)
+        for (let x = 0; x < columns; x++) {
           ctx.fillStyle = engine.canPlaceChallenge(mapId, x, y)
             ? "rgba(70,205,155,0.14)"
             : !engine.blocked(mapId, x, y)
@@ -437,7 +466,7 @@ export default function MapSettings({
     map,
     world,
     mapId,
-    engine,
+    engine, columns, rows,
     cursor,
     placements,
     entities,
@@ -450,9 +479,9 @@ export default function MapSettings({
       !Number.isInteger(x) ||
       !Number.isInteger(y) ||
       x < 0 ||
-      x > 39 ||
+      x >= columns ||
       y < 0 ||
-      y > 27
+      y >= rows
     ) {
       if (moving) setError("Drop the item inside the map grid.");
       return;
@@ -622,18 +651,18 @@ export default function MapSettings({
     paint(
       Math.max(
         0,
-        Math.min(39, Math.floor(((e.clientX - r.left) / r.width) * 40)),
+        Math.min(columns - 1, Math.floor(((e.clientX - r.left) / r.width) * columns)),
       ),
       Math.max(
         0,
-        Math.min(27, Math.floor(((e.clientY - r.top) / r.height) * 28)),
+        Math.min(rows - 1, Math.floor(((e.clientY - r.top) / r.height) * rows)),
       ),
       true,
     );
   }
   function pointerTile(e: React.PointerEvent<HTMLCanvasElement>) {
     const r = e.currentTarget.getBoundingClientRect();
-    return { x: Math.floor((e.clientX - r.left) / r.width * 40), y: Math.floor((e.clientY - r.top) / r.height * 28) };
+    return { x: Math.floor((e.clientX - r.left) / r.width * columns), y: Math.floor((e.clientY - r.top) / r.height * rows) };
   }
   function itemAtTile(x: number, y: number): MapItem | null {
     const entity = entities.find(n => entityOccupiesTile(n, mapId, x, y));
@@ -698,6 +727,7 @@ export default function MapSettings({
                 id: map.id,
                 name: map.name,
                 music: map.music ?? null,
+                gridScale: map.gridScale,
                 bounds: map.bounds,
                 spawn: map.spawn,
                 ground,
@@ -825,7 +855,7 @@ export default function MapSettings({
             <button type="button" className="text-button" aria-label={`Remove character ${e.name}`} disabled={busy} onClick={() => { setEntities(all => all.filter(v => v.id !== e.id)); if (selectedEntity === e.id) setSelectedEntity(""); }}>Remove</button>
           </div>)}</div>
           {!entities.some(e => e.map === mapId) && <small>No characters on this map yet.</small>}
-          {selectedNpc && <fieldset className="entity-fields" disabled={busy}><EntityEditor key={selectedNpc.id} entity={selectedNpc} characters={characters} onChange={updateEntity}
+          {selectedNpc && <fieldset className="entity-fields" disabled={busy}><EntityEditor columns={columns} rows={rows} key={selectedNpc.id} entity={selectedNpc} characters={characters} onChange={updateEntity}
             dialogueHref={!entitiesDirty && (world.entities || []).some(e => e.id === selectedNpc.id)
               ? `/admin/theme/maps/dialogue?entity=${encodeURIComponent(selectedNpc.id)}` : undefined} /></fieldset>}
         </div>}
@@ -987,7 +1017,7 @@ export default function MapSettings({
                     type="number"
                     aria-label={`Boundary ${side}`}
                     min={0}
-                    max={side === "left" || side === "right" ? 39 : 27}
+                    max={side === "left" || side === "right" ? columns - 1 : rows - 1}
                     value={map.bounds[side]}
                     onChange={(e) =>
                       setMap((m) => ({
@@ -1007,12 +1037,12 @@ export default function MapSettings({
                   const next = new Set<string>();
                   for (
                     let y = Math.max(0, map.bounds.top);
-                    y <= Math.min(27, map.bounds.bottom);
+                    y <= Math.min(rows - 1, map.bounds.bottom);
                     y++
                   )
                     for (
                       let x = Math.max(0, map.bounds.left);
-                      x <= Math.min(39, map.bounds.right);
+                      x <= Math.min(columns - 1, map.bounds.right);
                       x++
                     )
                       next.add(`${x},${y}`);
@@ -1042,10 +1072,16 @@ export default function MapSettings({
         )}
         </div>
         <div className="map-settings-preview">
-        <div className="entity-map-surface"><canvas
+        <div className="map-size-tools">
+          {!entityOnly && <GridSize value={scale} onChange={changeSize} />}
+          {scale > 1 && <button type="button" className="secondary-button" aria-pressed={detail}
+            onClick={() => setDetail(!detail)}>{detail ? "Fit map" : "Zoom in to edit"}</button>}
+        </div>
+        {!entityOnly && <small>Growing opens new ground to the right and below. Background art fits the whole grid. Existing items keep their coordinates.</small>}
+        <div className="map-scroll"><div className="entity-map-surface" style={{ ...gridStyle({columns, rows}), width: detail ? `${scale * 100}%` : "100%" }}><canvas
           ref={canvas}
-          width={960}
-          height={672}
+          width={columns * 24}
+          height={rows * 24}
           className="ground-canvas"
           style={{ cursor: busy ? "wait" : dragPreview ? "grabbing" : hoverItem ? "grab" : "crosshair" }}
           tabIndex={0}
@@ -1099,7 +1135,7 @@ export default function MapSettings({
             if (drag?.pointerId === e.pointerId) {
               selectMapItem(drag, target);
               if (drag.active && !drag.readOnly) paint(target.x, target.y, false, drag);
-            } else if (pressed && target.x >= 0 && target.x < 40 && target.y >= 0 && target.y < 28) selectMapItem(null, target);
+            } else if (pressed && target.x >= 0 && target.x < columns && target.y >= 0 && target.y < rows) selectMapItem(null, target);
             if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
           }}
           onPointerLeave={() => { if (!dragging.current) setHoverItem(false); }}
@@ -1118,8 +1154,8 @@ export default function MapSettings({
               e.preventDefault();
               const [dx, dy] = dirs[e.key];
               setCursor((c) => ({
-                x: Math.max(0, Math.min(39, c.x + dx)),
-                y: Math.max(0, Math.min(27, c.y + dy)),
+                x: Math.max(0, Math.min(columns - 1, c.x + dx)),
+                y: Math.max(0, Math.min(rows - 1, c.y + dy)),
               }));
             } else if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
@@ -1130,6 +1166,7 @@ export default function MapSettings({
           }}
         />
         <div className="entity-map-layer">{entities.filter(e => e.map === mapId).map(e => <EntityMarker key={e.id} entity={dragPreview?.kind === "entity" && dragPreview.id === e.id ? { ...e, location: { x: dragPreview.x, y: dragPreview.y } } : e} character={characters.find(c => c.id === e.characterId)} revealInvisible showName selected={e.id === selectedEntity || (dragPreview?.kind === "entity" && dragPreview.id === e.id)} />)}</div></div>
+        </div>
         <div className="map-canvas-meta">
           <div className="map-legend">
             <span>

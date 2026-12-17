@@ -250,7 +250,7 @@ async function unpack(file, kind) {
         typeof raw.files !== "object" || Array.isArray(raw.files))
       throw Error("Unsupported game manifest.");
     const theme = parseTheme(raw.theme, {allowLegacyAudio:true});
-    const challenges = parseChallenges(stringify({ challenges: raw.challenges }), theme.world.maps.map(m => m.id));
+    const challenges = parseChallenges(stringify({ challenges: raw.challenges }), theme.world.maps);
     const paths = new Set([...themeAssetPaths(theme), ...contentPaths(challenges)]);
     if (paths.size !== Object.keys(raw.files).length ||
         [...paths].some(path => !names.has("assets" + path) || !/^[a-f0-9]{64}$/.test(raw.files[path])))

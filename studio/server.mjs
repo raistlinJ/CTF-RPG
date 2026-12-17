@@ -46,7 +46,7 @@ export function createApi(env) {
       req.setEncoding("utf8");
       for await (const chunk of req) {
         text += chunk;
-        if (text.length > 144000) return send(413, { error: "Request too large." });
+        if (text.length > (action === "plan" ? 512000 : 144000)) return send(413, { error: "Request too large." });
       }
       const data = JSON.parse(text);
       if (action === "blueprint")

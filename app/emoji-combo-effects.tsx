@@ -1,4 +1,5 @@
 "use client";
+import { tileX, tileY } from "@/lib/map-grid.mjs";
 import type { CSSProperties } from "react";
 import type { NearbyPlayer } from "./use-player-presence";
 import { EMOJI_DELIVERY_COLORS } from "@/lib/player-emotes.mjs";
@@ -18,7 +19,7 @@ export default function EmojiComboEffects({ combos, players, self }: { combos: E
       const partner = players.find(player => player.username === combo.partner);
       const x = partner ? (self.x + partner.x) / 2 : self.x;
       const y = partner ? (self.y + partner.y) / 2 : self.y;
-      return <div key={combo.id} className={`emoji-combo ${combo.kind}`} style={{ left: `${(x + .5) / 40 * 100}%`, top: `${(y + .5) / 28 * 100}%` }}>
+      return <div key={combo.id} className={`emoji-combo ${combo.kind}`} style={{ left: tileX(x + .5), top: tileY(y + .5) }}>
         <div className="emoji-combo-stage">
           {combo.kind === "high-five" ? <>
             <span className="combo-hand left">👋</span><span className="combo-hand right">👋</span><span className="combo-impact">✨</span>

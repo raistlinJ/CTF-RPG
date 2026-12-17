@@ -65,7 +65,7 @@ export function normalize(raw) {
   const theme = parseTheme(raw.theme, { allowLegacyAudio: true });
   const challenges = parseChallenges(
     stringify({ challenges: raw.challenges }),
-    theme.world.maps.map((m) => m.id),
+    theme.world.maps,
   );
   validateProgressionDependencies(challenges, theme.world.entities);
   const refs = new Set([...themeAssetPaths(theme), ...contentPaths(challenges)]);

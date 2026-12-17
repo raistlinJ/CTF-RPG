@@ -330,3 +330,51 @@ test('admins can save 60 appearances, 60 custom bosses and 200 map locations', a
     sqlite.close();
   }
 });
+
+test("create a 2× room, expand to 4× and undo without losing the original size", async () => {
+  const sqlite = new DatabaseSync(":memory:");
+  initializeSchema(sqlite);
+  try {
+    const config = parseGame("characters:\n - id: web\n   name: Web");
+    const api = createApi({
+      db: createSQLiteAdapter(sqlite), config, challenges: [], platformAdmin: true,
+      readBaseAsset: path => new Uint8Array(readFileSync("public" + path)),
+    });
+    const origin = "https://quest.test";
+    const media = origin + "/api/admin/theme-media";
+    const state = async () => (await api(new Request(origin + "/api/admin/challenges"))).json();
+    const initial = await (await api(new Request(media))).json();
+    const res = await api(new Request(media, {
+      method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "assign", revision: initial.revision, characterSprites: {}, bossSprites: {},
+        mapBackgrounds: {}, newMaps: [{ name: "Hangar", gridScale: 2, background: "/sprites/web.png" }] }),
+    }));
+    assert.equal(res.status, 200, (await res.json()).error);
+    const original = (await state()).theme.world.maps.at(-1);
+    assert.equal(original.gridScale, 2);
+    assert.deepEqual(original.spawn, { x: 40, y: 28 });
+    assert.deepEqual(original.bounds, { left: 0, top: 0, right: 79, bottom: 55 });
+    async function save(map, action) {
+      const { themeRevision, revision } = await state();
+      const form = new FormData();
+      if (action) form.set("action", action);
+      form.set("themeRevision", String(themeRevision));
+      form.set("contentRevision", String(revision));
+      form.set("map", JSON.stringify(map));
+      const result = await api(new Request(origin + "/api/admin/maps", { method: "POST", headers: { Origin: origin }, body: form }));
+      assert.equal(result.status, 200, (await result.json()).error);
+      return (await state()).theme.world.maps.at(-1);
+    }
+    const updated = await save({
+      id: original.id, gridScale: 4, bounds: { left: 0, top: 0, right: 159, bottom: 111 },
+      spawn: { x: 156, y: 103 },
+      ground: Array.from({length: 160 * 112}, (_, i) => [i % 160, Math.floor(i / 160)]),
+    });
+    assert.equal(updated.gridScale, 4);
+    assert.equal(updated.ground, null);
+    assert.deepEqual(updated.spawn, { x: 156, y: 103 });
+    assert.deepEqual(await save(original, "restore"), original);
+  } finally {
+    sqlite.close();
+  }
+});

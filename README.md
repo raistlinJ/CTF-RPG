@@ -86,7 +86,7 @@ Manage optional discovery/solve MP4 or WebM videos, colored keys, incantations, 
 
 ## Map coordinates and locations
 
-See [MAP_GUIDE.md](MAP_GUIDE.md) for the expanded town, Santa's castle, all house doors, interior coordinates, furniture collision, and placing treasures indoors. Walk into a lit doorway to enter, and through the southern door to exit. The map is 40 × 28 tiles; x increases east and y increases south. Challenge YAML's optional `map` defaults to `town`.
+See [MAP_GUIDE.md](MAP_GUIDE.md) for the expanded town, Santa's castle, all house doors, interior coordinates, furniture collision, and placing treasures indoors. Walk into a lit doorway to enter, and through the southern door to exit. The default town is 40 × 28 tiles. [Map sizes](MAP_GUIDE.md#map-size) go up to 160 × 112. X increases east and Y increases south. Challenge YAML's optional `map` defaults to `town`.
 
 ## Accounts and scope
 

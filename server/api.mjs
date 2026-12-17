@@ -972,7 +972,7 @@ function createRequestApi({
         try {
           validated = parseChallenges(
             stringify({ challenges: [challenge] }),
-            theme.world.maps.map((m) => m.id),
+            theme.world.maps,
             false,
             [...current.challenges.map((c) => c.id), challenge?.id, ...(theme.world.entities || []).flatMap(e => [entityReference(e.id), ...e.nodes.filter(node => !node.choices.length).map(node => entityOutputReference(e.id, node.id))])],
           )[0];
@@ -1025,7 +1025,7 @@ function createRequestApi({
         try {
           parseChallenges(
             stringify({ challenges: updated }),
-            theme.world.maps.map((m) => m.id),
+            theme.world.maps,
           );
           validateProgressionDependencies(updated, theme.world.entities || []);
           await gradingCompatible(db, current.challenges, updated);

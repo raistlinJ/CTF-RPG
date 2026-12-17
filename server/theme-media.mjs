@@ -1,3 +1,4 @@
+import { mapGrid, GRID_SCALES } from "../lib/map-grid.mjs";
 import {assetSize} from './asset-size.mjs';
 import { IMAGE_FILE_LIMIT, THEME_PACK_LIMIT, THEME_UPLOAD_LIMIT } from "../lib/pack-limits.mjs";
 // CTF-RPG — Copyright (c) 2026 Jaime C Acosta
@@ -127,8 +128,10 @@ export async function handleThemeMedia(req, { db, user, platformAdmin, theme, th
         for (const item of newMaps) {
           const background = newImage(item, 'background');
           if (!item || typeof item.name !== 'string' || !item.name.trim() || item.name.trim().length>80 || !background) throw Error('Choose a name and background image for each new map location.');
-          world.maps.push({id:`map-${crypto.randomUUID()}`,name:item.name.trim(),background,
-            bounds:{left:0,right:39,top:0,bottom:27},spawn:{x:20,y:14},exit:null,floor:'#183440',wall:'#0d222c',obstacles:[],
+          if (!GRID_SCALES.includes(item.gridScale ?? 1)) throw Error("Unsupported map size.");
+          const { columns, rows } = mapGrid(item);
+          world.maps.push({...(item.gridScale ? {gridScale:item.gridScale} : {}),id:`map-${crypto.randomUUID()}`,name:item.name.trim(),background,
+            bounds:{left:0,right:columns-1,top:0,bottom:rows-1},spawn:{x:columns/2,y:rows/2},exit:null,floor:'#183440',wall:'#0d222c',obstacles:[],
             ground:null});
         }
         if (assignedUploads.size !== sources.length) throw Error('Assign every uploaded image to a new item before saving.');

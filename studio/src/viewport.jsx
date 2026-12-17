@@ -1,3 +1,4 @@
+import { mapGrid } from "../../lib/map-grid.mjs";
 import React, { useLayoutEffect, useEffect, useRef, useState } from "react";
 import {
   Backpack,
@@ -36,6 +37,7 @@ export const types = {
 const hex = (n) => "#" + n.toString(16).padStart(6, "0");
 
 export function Blueprint({ map, scene, mini = false, onSelect, selected, image, background }) {
+  const { columns, rows } = mapGrid(map);
   const { left, top, right, bottom } = map.bounds;
   const pal = palettes[scene.palette];
   const props = new Map(scene.props.map((p) => [key(p.x, p.y), p]));
@@ -48,11 +50,11 @@ export function Blueprint({ map, scene, mini = false, onSelect, selected, image,
         mini
           ? `${left - 0.5} ${top - 0.5} ${right - left + 2} ${bottom - top + 2}`
           : image
-            ? "0 0 40 28"
+            ? `0 0 ${columns} ${rows}`
             : `${left - 1} ${top - 1} ${right - left + 3} ${bottom - top + 3}`
       }
     >
-      {image && <image ref={background} width="40" height="28" preserveAspectRatio="none" />}
+      {image && <image ref={background} width={columns} height={rows} preserveAspectRatio="none" />}
       <path
         fill={hex(pal.floor)}
         opacity={image ? 0.26 : 1}
