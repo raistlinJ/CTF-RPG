@@ -8,7 +8,7 @@ import { createApi } from "../server/api.mjs";
 import { createSQLiteAdapter, initializeSchema } from "../server/sqlite.mjs";
 import { createSnapshot, validateSnapshot } from "../server/backup.mjs";
 import { defaultWorld } from "../lib/world-data.mjs";
-import { CHEER_EMOTE, DANCE_EMOTE, DISCO_EMOTE, EMOTE_DURATION_MS, PLAYER_EMOTES, presenceEmote } from "../lib/player-emotes.mjs";
+import { CHEER_EMOTE, DANCE_EMOTE, DISCO_EMOTE, EMOTE_DURATION_MS, SAD_EMOTE, SAD_DURATION_MS, PLAYER_EMOTES, presenceEmote } from "../lib/player-emotes.mjs";
 function setup() {
   const sqlite = new DatabaseSync(":memory:");
   initializeSchema(sqlite);
@@ -196,6 +196,15 @@ test("player reactions are shared with visible players, expire after five second
       const full = (await mate("/api/presence", position)).data.players.find(p => p.username === "alice");
       assert.deepEqual(full.emote, { emoji: emote, remainingMs: fast.danceMs });
     }
+    await alice("/api/presence", { ...position, emote: SAD_EMOTE });
+    const sad = { emoji: SAD_EMOTE, remainingMs: SAD_DURATION_MS };
+    assert.deepEqual((await visiblePosition(mate)).emote, sad);
+    assert.equal((await visiblePosition(mate)).danceMs, undefined);
+    const peer = (await alice("/api/presence", position)).data.players.find(p => p.username === "annika");
+    assert.ok(peer && !peer.emote);
+    assert.equal(await visiblePosition(outsider), undefined);
+    now += SAD_DURATION_MS;
+    assert.equal((await visiblePosition(mate)).emote, undefined);
     for (const { emoji } of PLAYER_EMOTES) {
       const sent = await alice("/api/presence", { ...position, emote: emoji, username: "bobby", expiresAt: now + 100000 });
       assert.equal(sent.status, 200);

@@ -1040,3 +1040,62 @@ body:has(.game-page.in-world) { overflow: hidden; }
 @media (pointer: coarse) {
   .interaction-prompt { min-height: 44px; border-radius: 22px; font-size: 13px; }
 }
+
+/* Navigation sits below the compass, clear of the chat and movement controls. */
+.room-minimap {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--top) + 114px);
+  right: var(--right-edge, var(--edge));
+  padding: 0 5px 5px;
+  border: var(--line);
+  border-radius: 14px;
+  background: var(--glass);
+  box-shadow: 0 5px 22px #00101f40;
+  backdrop-filter: blur(14px);
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+}
+.room-minimap[data-open=true] { width: clamp(170px, 16vw, 212px); }
+.room-minimap[data-open=false] { padding: 0; }
+.minimap-tools, .minimap-tools button { display: flex; align-items: center; }
+.minimap-tools button {
+  pointer-events: auto;
+  background: transparent;
+  color: #e3f2f8;
+  border: 0;
+  border-radius: 9px;
+  min-height: 36px;
+  min-width: 38px;
+  padding: 0 6px;
+  gap: 6px;
+  justify-content: center;
+  font: 600 12px/1 var(--app-font);
+}
+.minimap-tools button:is(:hover,:focus-visible) { color: var(--mint); background: #ffffff12; }
+.minimap-tools button:focus-visible { outline: 2px solid var(--mint); outline-offset: -3px; }
+.minimap-toggle { flex: 1; }
+.minimap-toggle svg:first-child { color: var(--mint); }
+.minimap-toggle span { margin-right: auto; }
+.minimap-chart { display: block; width: 100%; border-radius: 9px; background: #071621df; }
+@media (pointer: coarse) {
+  .minimap-tools button { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 600px) {
+  .room-minimap { top: calc(var(--top) + 149px); }
+  .room-minimap[data-open=true] { width: 136px; }
+  .in-world:has(.nearby-feed[data-collapsed=false]) .room-minimap { visibility: hidden; }
+}
+@media (max-height: 530px) {
+  .room-minimap[data-open=true] { width: clamp(106px, 36dvh, 150px); }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .room-minimap { top: calc(var(--top) + 102px); }
+  .room-minimap[data-open=true] { width: clamp(104px, 36dvh, 158px); }
+  .in-world:has(.nearby-feed[data-collapsed=false]) .room-minimap { visibility: visible; }
+}
+@media (max-width: 600px), (max-height: 530px), (pointer: coarse) and (orientation: landscape) {
+  .minimap-toggle span { display: none; }
+}
+.in-world:has(.nearby-composer[open]) .room-minimap { visibility: hidden; }

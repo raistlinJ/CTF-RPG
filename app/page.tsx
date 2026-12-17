@@ -30,7 +30,7 @@ import { KEY_PALETTE, hintCostLabel } from "@/lib/inventory-data.mjs";
 import { PlayerInventory, TransportUnlock, type Inventory, type LockedTransport } from "./player-inventory";
 import { usePlayerPresence, type NearbyPlayer, type SolveShine } from "./use-player-presence";
 import { PlayerEmotePicker, PlayerEmoteBubble } from "./player-emotes";
-import { DANCE_EMOTE, isDanceEmote, victoryDance } from "@/lib/player-emotes.mjs";
+import { DANCE_EMOTE, SAD_EMOTE, isAvatarAction, isDanceEmote, victoryDance } from "@/lib/player-emotes.mjs";
 import TeamEmojiPicker from "./team-emoji-picker";
 import { TeamEmojiLinks, TeamEmojiNotices, type TeamEmojiEvent, type SentTeamEmoji } from "./team-emoji-effects";
 import EmojiComboEffects, { type EmojiComboEffect } from "./emoji-combo-effects";
@@ -785,7 +785,7 @@ export default function Game() {
     [active, setActive] = useState<Challenge | null>(null),
     [answer, setAnswer] = useState(""),
     [feedback, setFeedback] = useState(""),
-    [feedbackSuccess, setFeedbackSuccess] = useState(false),
+    [feedbackStatus, setFeedbackStatus] = useState<"success" | "incorrect" | "error">("error"),
     [hintMessage, setHintMessage] = useState(""),
     [notice, setNotice] = useState("Follow the paths. Look for a glimmer."),
     [muted, setMuted] = useState(false);
@@ -854,6 +854,7 @@ export default function Game() {
     setActive(q);
     setAnswer(q.submission?.answer || "");
     setFeedback("");
+    setFeedbackStatus("error");
     setHintMessage("");
     void (async () => {
       try {
@@ -923,7 +924,8 @@ export default function Game() {
     (presence.features.messaging || (!canAdmin && presence.visibility === "all" && presence.features.everyone.messaging));
   const chatTeam = !canAdmin && presence.features.messaging ? team?.id : undefined;
   const currentReaction = entityReaction?.entity.map === map ? entityReaction : null;
-  const dance = isDanceEmote(presence.selfEmote?.emoji) ? presence.selfEmote : undefined;
+  const action = isAvatarAction(presence.selfEmote?.emoji) ? presence.selfEmote : undefined;
+  const dance = isDanceEmote(action?.emoji);
   const lastCelebrated = useRef<SolveCelebration | null>(null);
   const celebration = solveCelebrations.current;
   const { sendEmote } = presence;
@@ -1363,7 +1365,7 @@ export default function Game() {
       });
       const d = (await r.json()) as GameResponse;
       if (!r.ok) throw Error(d.error || "Please sign in again.");
-      setFeedbackSuccess(!!(d.correct || d.submitted));
+      setFeedbackStatus(d.correct || d.submitted ? "success" : "incorrect");
       if (d.submitted) {
         applyGame(d);
         playEventSound("submitted");
@@ -1382,9 +1384,14 @@ export default function Game() {
         setFeedback(`Treasure collected! +${d.awardedPoints} points${gained.length ? `. Added to Inventory: ${gained.join(", ")}.` : ""}`);
         if (!inWorld) setNotice(`${active.object} collected. Keep exploring!`);
         setActive(null);
-      } else { playEventSound("incorrect"); setFeedback("Not quite. Take another look and try again."); }
+      } else {
+        playEventSound("incorrect");
+        setFeedback("Not quite. Take another look and try again.");
+        // Others can see us now. Our own avatar is behind the retry dialog.
+        if (inWorld) sendEmote(SAD_EMOTE, "others");
+      }
     } catch (e) {
-      setFeedbackSuccess(false);
+      setFeedbackStatus("error");
       setFeedback((e as Error).message);
     } finally {
       setBusy(false);
@@ -1394,6 +1401,7 @@ export default function Game() {
     if (!active || busy) return;
     setBusy(true);
     setFeedback("");
+    setFeedbackStatus("error");
     setHintMessage("");
     try {
       const r = await fetch("/api/game", {
@@ -1507,7 +1515,7 @@ export default function Game() {
           {inWorld && <ReactionPicker open={reactionsOpen} setOpen={setReactionsOpen}
             onSelect={sendEmote} selected={presence.selfEmote?.emoji} />}
           {inWorld && <button type="button" className="hud-dance" aria-label="Dance" aria-keyshortcuts="B"
-            title={dance ? "Dancing!" : "Dance (B)"} disabled={!!dance}
+            title={dance ? "Dancing!" : "Dance (B)"} disabled={dance}
             onClick={() => {
               sendEmote(DANCE_EMOTE);
               document.querySelector<HTMLCanvasElement>(".immersive-map canvas")?.focus({ preventScroll: true });
@@ -1800,7 +1808,7 @@ export default function Game() {
                 prompts={prompts}
                 onInteract={interact}
                 playerId={chosen.id}
-                dance={dance}
+                dance={action}
                 self={selfPlayer}
                 entityReaction={currentReaction}
                 chatLinks={privateLinks.length ? [...(presence.chatLinks ?? []), ...privateLinks] : presence.chatLinks}
@@ -2041,7 +2049,11 @@ export default function Game() {
       <Dialog
         open={!!active && !cutscene}
         onOpenChange={(v) => {
-          if (!v) setActive(null);
+          if (!v) {
+            if (inWorld && feedback && feedbackStatus === "incorrect" && active && !solved.includes(active.id))
+              sendEmote(SAD_EMOTE, "self");
+            setActive(null);
+          }
         }}
       >
         <DialogContent className={`challenge-modal${active?.icon === "boss" ? " boss-challenge-modal" : ""}`} aria-describedby={undefined}>
@@ -2133,7 +2145,7 @@ export default function Game() {
                 </button>
             </form>}
             {feedback && (
-              <p role="status" className={feedbackSuccess ? "success" : "error"}>
+              <p role="status" className={feedbackStatus === "success" ? "success" : "error"}>
                 {feedback}
               </p>
             )}

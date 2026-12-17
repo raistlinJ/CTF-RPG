@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { LockKeyhole, MessageCircle, Search } from "lucide-react";
 import { CameraCompass, type CompassHandle } from "@/lib/camera-compass";
 import { createWorld, activeWorld } from "@/lib/world-data.mjs";
+import { Minimap, type MinimapHandle } from "./minimap";
 import { MovementJoystick } from "./movement-joystick";
 import { PlayerLabels, positionPlayerLabels } from "./player-labels";
 import type { ChatDelivery, NearbyPlayer } from "./use-player-presence";
@@ -56,6 +57,9 @@ export default function ImmersiveMap(props: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
+  const minimap = useRef<MinimapHandle>(null);
+  const world = activeWorld;
+  const engine = useMemo(() => createWorld(world), [world]);
   const compass = useRef<CompassHandle>(null);
   type Runtime = ReturnType<typeof import("@/lib/scene-renderer.mjs").renderRoom>;
   const runtime = useRef<Runtime | null>(null);
@@ -91,13 +95,14 @@ export default function ImmersiveMap(props: Props) {
         if (!live || !canvas.current) return;
         const renderer = renderRoom(canvas.current, {
           ...JSON.parse(layout),
-          engine: createWorld(activeWorld),
+          engine,
           map: scene.map,
           scene,
           walk: true,
           initialView: lastView.current,
           snapEnabled: compass.current?.enabled,
           freeMove: (...args: Parameters<Props["movement"]["frame"]>) => latest.current.movement.frame(...args),
+          onNavigate: (x: number, y: number, yaw: number) => minimap.current?.update(x, y, yaw),
           onTurn: (turn: number, yaw: number) => {
             compass.current?.update(turn, yaw);
           },
@@ -123,7 +128,7 @@ export default function ImmersiveMap(props: Props) {
       runtime.current?.destroy();
       runtime.current = null;
     };
-  }, [scene, layout]);
+  }, [scene, layout, engine]);
   useLayoutEffect(() => {
     runtime.current?.interactions(props.prompts);
   }, [props.prompts]);
@@ -135,7 +140,7 @@ export default function ImmersiveMap(props: Props) {
       <canvas
         ref={canvas}
         tabIndex={0}
-        aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD, hold Shift to run, press R to react, T to chat and Enter to interact or search. Click or tap a highlighted object or character to interact."
+        aria-label="3D exploration. Drag to look, scroll to zoom, move with WASD, hold Shift to run, press R to react, T to chat, N to toggle the minimap and Enter to interact or search. Click or tap a highlighted object or character to interact."
       />
       <PlayerLabels ref={labels} players={players} self={props.self} events={props.teamEmojis} links={props.chatLinks}
         entityReaction={props.entityReaction} onPlayer={props.onPlayer}>
@@ -157,6 +162,8 @@ export default function ImmersiveMap(props: Props) {
           canvas.current?.focus({ preventScroll: true });
         }}
       />
+      <Minimap ref={minimap} engine={engine} map={scene.map} pos={pos} unlockedRoutes={props.unlockedRoutes}
+        focusGame={() => canvas.current?.focus({ preventScroll: true })} />
       <MovementJoystick input={props.movement.input} />
       <span className="immersive-label">
         WASD to move · Shift to run · Drag to look · Scroll to zoom · B to dance

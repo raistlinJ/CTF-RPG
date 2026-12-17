@@ -99,3 +99,9 @@ Set **Map size** under **Theme → Maps & transport** and select **Save map**. E
 Growing a map opens new ground to the right and below. Existing items and painted terrain keep their coordinates. Background art stretches across the entire grid, so check alignment with doors and blocked tiles before saving. Move items inside the smaller grid before shrinking. Shrinking trims painted ground outside that grid.
 
 In Classic 2D, compact rooms without artwork are centered. On larger maps the camera follows the player until it reaches an edge. Select **Full map** for an overview with a ring around your position, then **Follow player** to return. The 3D game uses the same coordinates and movement boundaries.
+
+## 3D minimap
+
+Use **N** or the map button below the compass to hide or show the minimap. The browser remembers your choice. North stays at the top. The arrow tracks your position and camera direction. The ring marks the room spawn, mint squares mark open routes, and gold squares mark locked routes.
+
+Larger rooms open in overview. Select the magnifying glass to follow your player at a closer scale, then select it again to see the entire room. Hidden artifacts stay off the minimap.

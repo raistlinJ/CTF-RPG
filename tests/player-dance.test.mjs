@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { danceLimbs, dancePose } from "../lib/player-dance.mjs";
-import { CHEER_EMOTE, DANCE_EMOTE, DISCO_EMOTE, EMOTE_DURATION_MS, isPlayerEmote, isPresenceEmote, victoryDance } from "../lib/player-emotes.mjs";
+import { CHEER_EMOTE, DANCE_EMOTE, DISCO_EMOTE, EMOTE_DURATION_MS, SAD_DURATION_MS, SAD_EMOTE, isAvatarAction, isDanceEmote, isPlayerEmote, isPresenceEmote, victoryDance } from "../lib/player-emotes.mjs";
 
 test("dance is an avatar action without adding a chat reaction or puzzle answer", () => {
   for (const routine of [DANCE_EMOTE, CHEER_EMOTE, DISCO_EMOTE]) {
@@ -60,4 +60,24 @@ test("alternating steps lift the opposite arm, independent of frame rate", () =>
     assert.ok(Math.abs(limbs[arm].rotation.z) > 2);
     assert.ok(Math.abs(limbs[4 - arm].rotation.z) < 1);
   }
+});
+
+test("a missed answer briefly slumps and shakes the head without a dance or chat reaction", () => {
+  assert.ok(isAvatarAction(SAD_EMOTE) && isPresenceEmote(SAD_EMOTE));
+  assert.equal(isDanceEmote(SAD_EMOTE), false);
+  assert.equal(isPlayerEmote(SAD_EMOTE), false);
+  const sample = (elapsed, reduced = false) => dancePose(SAD_DURATION_MS - elapsed, reduced, SAD_EMOTE);
+  assert.equal(sample(0).slump, 0);
+  const low = sample(400);
+  assert.ok(low.slump > 0.9 && low.shake > 0.9 && sample(740).shake < -0.9);
+  assert.equal(low.turn, 0);
+  const limbs = Array.from({ length: 4 }, () => ({ rotation: {} }));
+  danceLimbs(limbs, low);
+  assert.equal(limbs[0].rotation.x, 0);
+  assert.equal(limbs[2].rotation.x, 0);
+  assert.ok(limbs[1].rotation.x < 0 && limbs[3].rotation.x < 0);
+  assert.equal(sample(400, true).shake, 0);
+  assert.ok(sample(400, true).slump < 0.25);
+  assert.ok(sample(SAD_DURATION_MS - 1).slump < 0.001);
+  assert.equal(sample(SAD_DURATION_MS), null);
 });

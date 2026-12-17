@@ -4,7 +4,7 @@ import { startPolling } from "@/lib/adaptive-poll.mjs";
 import type { TeamFeatures } from "./team-panel";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { emptyMessageInbox, receiveMessages, readMessages } from "@/lib/message-inbox.mjs";
-import { DANCE_EMOTE, EMOTE_DURATION_MS, isPlayerEmote, isPresenceEmote, presenceEmote } from "@/lib/player-emotes.mjs";
+import { DANCE_EMOTE, EMOTE_DURATION_MS, emoteDuration, isPlayerEmote, isPresenceEmote, presenceEmote } from "@/lib/player-emotes.mjs";
 import { EMOJI_COMBO_DURATION_MS, EMOJI_COMBO_WINDOW_MS } from "@/lib/emoji-combos.mjs";
 import type { EmojiComboEffect } from "./emoji-combo-effects";
 import type { PlayerEmote } from "./player-emotes";
@@ -112,12 +112,14 @@ export function usePlayerPresence(
     const timer = setTimeout(() => setTeamEmojiState(previous => ({ ...previous, events: previous.events.filter(event => event.expiresAt > Date.now()), combos: previous.combos.filter(combo => combo.expiresAt > Date.now()) })), Math.max(0, nextExpiry - Date.now()));
     return () => clearTimeout(timer);
   }, [teamEmojiState]);
-  const sendEmote = useCallback((emoji: string) => {
+  const sendEmote = useCallback((emoji: string, audience: "all" | "others" | "self" = "all") => {
     if (!username || !enabled || themeRevision === undefined || !isPresenceEmote(emoji)) return;
-    const emote = { emoji, expiresAt: Date.now() + EMOTE_DURATION_MS };
-    pendingEmote.current = emote;
-    setSelfEmote({ ...emote, username });
-    refreshPresence.current?.();
+    const emote = { emoji, expiresAt: Date.now() + emoteDuration(emoji) };
+    if (audience !== "others") setSelfEmote({ ...emote, username });
+    if (audience !== "self") {
+      pendingEmote.current = emote;
+      refreshPresence.current?.();
+    }
   }, [username, enabled, themeRevision]);
   useEffect(() => {
     if (!selfEmote) return;

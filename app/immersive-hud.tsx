@@ -107,7 +107,7 @@ export function ExpeditionPanel({ immersive, children, personalScore, teamScore,
         {team && <p>{team} · {teamScore?.toLocaleString() ?? "…"} team points</p>}
         {crowned && <p>Your team is leading.</p>}
         <p>{notice}</p>
-        <p>Drag the joystick farther to speed up and reach a run. On a keyboard, move with WASD or the arrow keys and hold Shift to run. The highlighted square shows where you can interact. Drag to look around and scroll to zoom. Press Enter to search, I for inventory, M for messages or B to dance. Press R or click your character to react. Select another player to interact.</p>
+        <p>Drag the joystick farther to speed up and reach a run. On a keyboard, move with WASD or the arrow keys and hold Shift to run. The highlighted square shows where you can interact. Drag to look around and scroll to zoom. Press Enter to search, I for inventory, M for messages or B to dance. Toggle the minimap with N or its map button. North is up, and the arrow points where you’re looking. The ring marks spawn. Mint doors are open and gold doors are locked. Press R or click your character to react. Select another player to interact.</p>
         <aside>{children}</aside>
     </DialogContent>
   </Dialog>;

@@ -14,7 +14,7 @@ import {
 import { scoreboardSettings } from "./social-controls.mjs";
 import { registrationSettings } from "./registration-settings.mjs";
 import { createWorld } from "../lib/world-data.mjs";
-import { EMOTE_DURATION_MS, isDanceEmote, isPresenceEmote } from "../lib/player-emotes.mjs";
+import { emoteDuration, isDanceEmote, isPresenceEmote } from "../lib/player-emotes.mjs";
 import { inEarshot, SPEECH_LIMIT, SPEECH_MS, TYPING_TTL_MS, speechText } from "../lib/nearby-chat.mjs";
 import { canMuteOther } from "./personal-mutes.mjs";
 import { teamEmojiActivity } from "./team-emojis.mjs";
@@ -164,7 +164,7 @@ export async function handlePresence(
     if (body.emote !== undefined) {
       await db.prepare(
         "INSERT INTO player_emotes(user,emoji,expires_at) SELECT user,?,? FROM player_presence WHERE user=? ON CONFLICT(user) DO UPDATE SET emoji=excluded.emoji,expires_at=excluded.expires_at",
-      ).bind(body.emote, now + EMOTE_DURATION_MS, u.id).run();
+      ).bind(body.emote, now + emoteDuration(body.emote), u.id).run();
     }
   }
   const yamlAdmins = config.accounts.users
