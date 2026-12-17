@@ -56,9 +56,11 @@ Previously saved scenes without a boundary use daylight for outdoor names such a
 
 ### Camera and movement
 
-In Walk through and the third-person game, the compass letter shows the direction **W** or **↑** will move. The mint pointer marks north. Drag to look freely. After you release, the camera pauses for a quarter second and eases to the nearest cardinal direction over half a second. Drag again to interrupt it. Zoom and tilt stay where you set them.
+The camera starts in **Auto**. It rises, pulls back, and looks ahead as you move. When you stop, the camera waits a moment, then slowly swings behind your character. Moving again or dragging interrupts the turn. Your tilt and zoom stay where you set them. With reduced motion enabled on your device, it starts in **Manual** until you choose Auto. While you move, the camera keeps its heading unless you drag. Drag to rotate or tilt and scroll to zoom. The compass shows the nearest cardinal direction and its mint pointer marks north.
 
-Switch **Snap** off beside the compass to keep an angled view. Each site remembers this preference in your browser. Movement stays aligned with the nearest compass direction. Studio’s author walkthrough uses single-tile steps for testing placements. The editor’s 3D view always rotates freely.
+Select **Auto** beside the compass to switch to **Manual** for fixed framing. Both modes fade obstructions and remember your chosen viewing angle as you walk. Each site saves your camera mode in the browser. Multiplayer movement is relative to the screen, even at diagonal camera angles. Studio’s walkthrough uses the nearest cardinal direction for its single-tile steps.
+
+Floating labels show nearby portal destinations. Gold locks mark closed routes. A purple arrow shows the way back to the room you came from.
 
 ## Test inventory and progression in Walk through
 

@@ -4,8 +4,7 @@ import * as T from "three";
 import {
   cameraTurn,
   followCamera,
-  snapYaw,
-  startSnap,
+  idleCameraTurn,
   walkZoom,
   wallOpacity,
 } from "../../lib/follow-camera.mjs";
@@ -118,34 +117,89 @@ test("Fading one composite object keeps the other instances and shared character
   assert.deepEqual(alphas(opaque), [1, 1, 1]);
 });
 
-test("Snap follows the WASD quarter turn without wrapping or changing heading", () => {
-  const quarter = Math.PI / 2;
-  for (let turn = -9; turn <= 9; turn++) {
-    const end = turn * quarter;
-    assert.equal(startSnap(end, 0), null);
-    for (const offset of [-0.499, -0.32, 0.04, 0.499]) {
-      const yaw = end + offset * quarter;
-      const snap = startSnap(yaw, 100);
-      assert.equal(snapYaw(snap, 350), yaw);
-      assert.ok(Math.abs(snapYaw(snap, 600) - (yaw + end) / 2) < 1e-12);
-      let remaining = Math.abs(yaw - end);
-      for (let t = 100; t <= 850; t += 5) {
-        const angle = snapYaw(snap, t);
-        assert.ok(cameraTurn(angle) === turn);
-        assert.ok(Math.abs(angle - end) <= remaining);
-        remaining = Math.abs(angle - end);
-      }
-      assert.equal(snapYaw(snap, 850), end);
-      assert.equal(snapYaw(snap, 9999), end);
+test("Auto eases into movement, looks ahead and settles without orbiting", () => {
+  for (const fps of [30, 60, 120]) {
+    const update = followCamera();
+    const player = { x: 0, z: 0 };
+    const step = () => update(player, 0, 0.4, 1, [], 1 / fps);
+    const initial = step();
+    player.x += 3 / fps;
+    const first = step();
+    assert.ok(first.offsetX < 0 && first.offsetX > -player.x);
+    let view;
+    for (let i = 1; i < 2 * fps; i++) {
+      player.x += 3 / fps;
+      view = step();
+      assert.equal(view.offsetZ, 0);
+      assert.ok(view.reach >= initial.reach);
     }
+    assert.ok(Math.abs(view.offsetX - 0.711) < 0.001);
+    assert.ok(view.height > initial.height + 0.65);
+    assert.ok(view.reach > initial.reach * 1.1);
+    assert.deepEqual(settle(step), initial);
+    player.x = -42;
+    assert.deepEqual(step(), initial);
+  }
+  assert.equal(cameraTurn(-1.4), -1);
+});
+
+test("Manual keeps the selected framing and fades blockers without moving the lens", () => {
+  const update = followCamera();
+  const blocker = prop(0, 1, 3);
+  const clear = update(origin, 0, 0.4, 1, [], frame, false);
+  const blocked = settle(() => update(origin, 0, 0.4, 1, [blocker], frame, false));
+  assert.deepEqual(blocked, clear);
+  assert.ok(blocker.opacity < 0.1);
+  assert.deepEqual(update({x: 0.05, z: 0}, 0, 0.4, 1, [], frame, false), clear);
+  const auto = settle(() => update(origin, 0, 0.4, 1, [blocker], frame, true));
+  assert.ok(auto.reach < clear.reach && auto.height > clear.height);
+  assert.deepEqual(settle(() => update(origin, 0, 0.4, 1, [blocker], frame, false)), clear);
+});
+
+test("Auto holds its height around corners and Manual recenters without moving the heading", () => {
+  const camera = followCamera();
+  const player = { x: 0, z: 0 };
+  const step = (auto = true) => camera(player, 0.57, 0.4, 1, [], frame, auto);
+  const rest = step();
+  for (let i = 0; i < 120; i++) { player.x += 0.05; step(); }
+  const cruising = step();
+  for (let i = 0; i < 90; i++) {
+    player.z -= 0.05;
+    const view = step();
+    assert.ok(Math.abs(view.height - cruising.height) < 0.035);
+  }
+  assert.deepEqual(settle(() => step(false)), rest);
+});
+
+test("Auto waits for a real stop, then eases behind the character at any frame rate", () => {
+  for (const fps of [30, 60, 120]) {
+    const orbit = idleCameraTurn();
+    const dt = 1 / fps;
+    let yaw = 0;
+    const step = (moving, steering) => yaw = orbit.update(yaw, Math.PI / 2, moving, steering, dt);
+    for (let i = 0; i < 4 * fps; i++) assert.equal(step(false, false), 0);
+    for (let i = 0; i < 4 * fps; i++) assert.equal(step(true, true), 0);
+    for (let i = 0; i < 4 * fps; i++) assert.equal(step(false, true), 0);
+    for (let i = 1; i <= 3 * fps; i++) {
+      const before = yaw;
+      step(false, false);
+      if (i / fps < 0.65) assert.equal(yaw, 0);
+      assert.ok(yaw <= before && before - yaw < 1.2 * dt);
+      if (i === fps) assert.ok(yaw < 0 && yaw > -0.2);
+    }
+    assert.equal(yaw, -Math.PI / 2);
   }
 });
 
-test("A new drag can reverse a partial snap, including at the exact diagonal", () => {
-  const first = startSnap(Math.PI / 4, 0);
-  assert.equal(first.target, Math.PI / 2);
-  const current = snapYaw(first, 500);
-  const next = startSnap(current - 0.6, 500);
-  assert.equal(snapYaw(next, 750), current - 0.6);
-  assert.equal(snapYaw(next, 1250), 0);
+test("idle drift crosses the angle seam by the short arc and yields to movement or dragging", () => {
+  const orbit = idleCameraTurn();
+  const start = 2 * Math.PI - 0.25;
+  const facing = -Math.PI + 0.25;
+  let yaw = orbit.update(start, facing, true, true, frame);
+  for (let i = 0; i < 70; i++) yaw = orbit.update(yaw, facing, false, false, frame);
+  assert.ok(yaw > start && yaw < start + 0.5);
+  for (let i = 0; i < 90; i++) assert.equal(orbit.update(yaw, 0, true, true, frame), yaw);
+  for (let i = 0; i < 30; i++) assert.equal(orbit.update(yaw, 0, false, false, frame), yaw);
+  orbit.cancel();
+  for (let i = 0; i < 300; i++) assert.equal(orbit.update(1.23, 0, false, false, frame), 1.23);
 });

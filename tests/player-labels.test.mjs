@@ -39,3 +39,13 @@ test("incoming speech gets space before nearby names and stays on screen", () =>
   assert.equal(first.username, "distant");
   assert.ok(first.top > 0);
 });
+
+test("portal destinations yield to nearby players and avoid the minimap", () => {
+  const portal = label("portal:gate", 240, 132, 1);
+  const controls = [{ left: 270, top: 40, right: 350, bottom: 235 }];
+  const [tag] = placePlayerLabels([portal], 360, controls);
+  assert.equal(tag.right, 265);
+  assert.equal(placePlayerLabels([{ ...portal, x: 310 }], 360, controls).length, 0);
+  const [first] = placePlayerLabels([portal, label("alex", 240, 132, 6)], 360);
+  assert.equal(first.username, "alex");
+});

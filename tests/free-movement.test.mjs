@@ -132,3 +132,17 @@ test("the pace of the avatar's steps follows the distance traveled", () => {
   assert.ok(walkGait(4).amplitude > 1 && walkGait(4).amplitude < 1.3);
   assert.deepEqual(walkGait(20), walkGait(RUN_SPEED));
 });
+
+test("holding Right stays screen-right with keyboard or joystick at arbitrary camera angles", () => {
+  for (const joystick of [false, true]) {
+    const input = walkInput();
+    if (joystick) input.steer(1, 0);
+    else input.press("arrowright");
+    for (const turn of [0, -0.3, 0.5, 1, 1.7, -2.5, 5.3]) {
+      const yaw = turn * Math.PI / 2;
+      const point = walk(input.read(turn), 60, 1 / 60).point;
+      close(point.x * Math.cos(yaw) - point.y * Math.sin(yaw), joystick ? RUN_SPEED : WALK_SPEED);
+      close(point.x * Math.sin(yaw) + point.y * Math.cos(yaw), 0);
+    }
+  }
+});

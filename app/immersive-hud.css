@@ -156,7 +156,7 @@ body:has(.game-page.in-world) { overflow: hidden; }
   line-height: 14px;
 }
 .in-world .camera-compass { top: calc(var(--top) + 60px); right: var(--edge); }
-.in-world .view-mode { right: calc(var(--edge) + 146px); top: calc(var(--top) + 60px); }
+.in-world .view-mode { right: calc(var(--edge) + 158px); top: calc(var(--top) + 60px); }
 .in-world .view-mode button { height: 44px; color: #f3f8fb; font-weight: 600; }
 .in-world .hud-profile {
   --action-space: 385px;
@@ -923,8 +923,8 @@ body:has(.game-page.in-world) { overflow: hidden; }
   .in-world .hud-stats b > span:last-child { margin: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; }
   .game-page.in-world header.player-header { right: var(--right-edge); padding: 3px; }
   .in-world .camera-compass { top: calc(var(--top) + 51px); right: var(--right-edge); }
-  .in-world .camera-compass button[role="switch"] { font-size: 0; gap: 0; }
-  .in-world .view-mode { top: calc(var(--top) + 51px); right: calc(var(--right-edge) + 101px); }
+  .in-world .camera-compass button[role="switch"] { font-size: 11px; gap: 5px; min-width: 88px; }
+  .in-world .view-mode { top: calc(var(--top) + 51px); right: calc(var(--right-edge) + 150px); }
   .in-world .view-mode button { height: 44px; min-width: 44px; }
   .in-world .player-label { min-height: 34px; padding: 5px 8px; gap: 5px; }
   .in-world .player-label b { font-size: 12px; max-width: 22vw; }

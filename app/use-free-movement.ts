@@ -60,7 +60,9 @@ export function useFreeMovement<P extends Tile>(
     const motion = state.current;
     const direction = input.read(turn);
     const previous = motion.point;
-    if (direction.dx || direction.dy) {
+    const previousMap = motion.place.map;
+    const steering = !!(direction.dx || direction.dy);
+    if (steering) {
       if (!enabled || suspended()) input.clear();
       else {
         const next = advanceWalk(previous, motion.place, direction, dt, solid, cross);
@@ -74,7 +76,7 @@ export function useFreeMovement<P extends Tile>(
     const moving = x !== previous.x || y !== previous.y;
     if (moving || motion.moving) onPosition(motion.place.pos, x, y);
     motion.moving = moving;
-    return { x, z: y, moving };
+    return { x, z: y, moving: moving && motion.place.map === previousMap, steering };
   }
   return { frame, input };
 }

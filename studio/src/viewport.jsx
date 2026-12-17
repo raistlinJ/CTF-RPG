@@ -21,6 +21,8 @@ import {
   ArrowDown,
   ArrowRight,
 } from "lucide-react";
+import { positionTags } from "../../lib/projected-tags";
+import { PortalLabels } from "../../lib/portal-labels";
 import { CameraCompass } from "../../lib/camera-compass";
 import { renderRoom } from "../../lib/scene-renderer.mjs";
 import { palettes, key } from "../../lib/studio-scene.mjs";
@@ -137,10 +139,12 @@ export function Stage({
   const canvas = useRef(null),
     renderer = useRef(null),
     compass = useRef(null),
+    steering = useRef(false),
+    labels = useRef(null),
     view = useRef(null),
     walkView = useRef(null),
     turn = useRef(0);
-  const pos = place.pos;
+  const { pos, travel } = place;
   const latest = useRef(null);
   useLayoutEffect(() => {
     latest.current = { onStep, onInteract, onInventory, onNotice, onSelect, pos };
@@ -183,7 +187,10 @@ export function Stage({
         entities: map.entities,
         initialView: walk ? walkView.current : view.current?.id === map.id ? view.current.view : null,
         onSelect: (item) => latest.current.onSelect(item),
-        snapEnabled: compass.current?.enabled,
+        travel: walk ? travel : undefined,
+        onPlayerLabels: walk ? (anchors) => positionTags(labels.current, anchors) : undefined,
+        autoCamera: compass.current?.auto,
+        isSteering: () => steering.current,
         onTurn: (n, yaw) => {
           turn.current = n;
           compass.current?.update(n, yaw);
@@ -204,7 +211,7 @@ export function Stage({
       }
       renderer.current = null;
     };
-  }, [is3D, engine, map, scene, designs, media, playerId, walk, setWalk, unlockedRoutes]);
+  }, [is3D, engine, map, scene, designs, media, playerId, walk, setWalk, unlockedRoutes, travel]);
   useEffect(() => {
     renderer.current?.select(walk ? null : selected?.location || selected);
   }, [selected, scene, designs, playerId, walk, is3D]);
@@ -254,6 +261,7 @@ export function Stage({
       if (e.repeat) return;
       if (timer) clearInterval(timer);
       held = k;
+      steering.current = true;
       direction(i);
       timer = setInterval(() => {
         if (document.querySelector("dialog[open]")) stop();
@@ -264,6 +272,7 @@ export function Stage({
     const stop = () => {
       clearInterval(timer);
       held = null;
+      steering.current = false;
     };
     const up = (e) => {
       if (e.key.toLowerCase() === held) stop();
@@ -305,6 +314,9 @@ export function Stage({
       ) : (
         <Blueprint {...{ map, scene, onSelect, selected, background, image: !!media[map.background] }} />
       )}
+      {walk && <div className="walk-portals" ref={labels}>
+        <PortalLabels engine={engine} map={map.id} travel={travel} unlocked={unlockedRoutes} />
+      </div>}
       <div className={walk ? "tools walk-tools" : "tools"}>
         {walk ? (
           <div className="seg">
@@ -403,7 +415,7 @@ export function Stage({
           <CameraCompass
             ref={compass}
             onToggle={(enabled) => {
-              renderer.current?.setSnap(enabled);
+              renderer.current?.setAutoCamera(enabled);
               canvas.current?.focus({ preventScroll: true });
             }}
           />

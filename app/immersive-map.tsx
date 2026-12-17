@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { LockKeyhole, MessageCircle, Search } from "lucide-react";
 import { CameraCompass, type CompassHandle } from "@/lib/camera-compass";
 import { createWorld, activeWorld } from "@/lib/world-data.mjs";
+import { PortalLabels } from "@/lib/portal-labels";
 import { Minimap, type MinimapHandle } from "./minimap";
 import { MovementJoystick } from "./movement-joystick";
 import { PlayerLabels, positionPlayerLabels } from "./player-labels";
@@ -23,6 +24,7 @@ export type ScenePlan = {
 };
 type Props = {
   scene: ScenePlan;
+  travel?: { from: string; to: string }[];
   designs: Record<string, unknown>;
   playerId: string;
   dance?: NearbyPlayer["emote"];
@@ -73,6 +75,7 @@ export default function ImmersiveMap(props: Props) {
     canvas.current?.focus({ preventScroll: true });
   }, []);
   const layout = JSON.stringify({
+    travel: props.travel,
     designs: props.designs,
     unlockedRoutes: props.unlockedRoutes,
     playerId: props.playerId,
@@ -90,6 +93,9 @@ export default function ImmersiveMap(props: Props) {
   });
   useEffect(() => {
     let live = true;
+    const resize = new ResizeObserver(() => runtime.current?.refreshLabels());
+    const chart = canvas.current?.parentElement?.querySelector(".room-minimap");
+    if (chart) resize.observe(chart);
     void import("@/lib/scene-renderer.mjs")
       .then(({ renderRoom }) => {
         if (!live || !canvas.current) return;
@@ -100,7 +106,7 @@ export default function ImmersiveMap(props: Props) {
           scene,
           walk: true,
           initialView: lastView.current,
-          snapEnabled: compass.current?.enabled,
+          autoCamera: compass.current?.auto,
           freeMove: (...args: Parameters<Props["movement"]["frame"]>) => latest.current.movement.frame(...args),
           onNavigate: (x: number, y: number, yaw: number) => minimap.current?.update(x, y, yaw),
           onTurn: (turn: number, yaw: number) => {
@@ -124,6 +130,7 @@ export default function ImmersiveMap(props: Props) {
       });
     return () => {
       live = false;
+      resize.disconnect();
       if (runtime.current) lastView.current = runtime.current.view();
       runtime.current?.destroy();
       runtime.current = null;
@@ -144,6 +151,7 @@ export default function ImmersiveMap(props: Props) {
       />
       <PlayerLabels ref={labels} players={players} self={props.self} events={props.teamEmojis} links={props.chatLinks}
         entityReaction={props.entityReaction} onPlayer={props.onPlayer}>
+        <PortalLabels engine={engine} map={scene.map} travel={props.travel} unlocked={props.unlockedRoutes} />
         {props.prompts.map(prompt => {
           const Icon = prompt.kind === "door" ? LockKeyhole : prompt.key.startsWith("character:") ? MessageCircle : Search;
           return <div className="player-tag" key={prompt.key} data-anchor={`interaction:${prompt.key}`}>
@@ -158,7 +166,7 @@ export default function ImmersiveMap(props: Props) {
       <CameraCompass
         ref={compass}
         onToggle={(enabled) => {
-          runtime.current?.setSnap(enabled);
+          runtime.current?.setAutoCamera(enabled);
           canvas.current?.focus({ preventScroll: true });
         }}
       />

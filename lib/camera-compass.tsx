@@ -3,11 +3,11 @@
 import React, { useImperativeHandle, useRef, useState, type Ref } from "react";
 import "./camera-compass.css";
 
-const preference = "ctf-rpg.snap-camera";
+const preference = "ctf-rpg.camera-mode";
 const headings = ["North", "West", "South", "East"];
 
 export type CompassHandle = {
-  enabled: boolean;
+  auto: boolean;
   update: (turn: number, yaw: number) => void;
 };
 
@@ -16,35 +16,37 @@ export function CameraCompass({
   onToggle,
 }: {
   ref: Ref<CompassHandle>;
-  onToggle: (enabled: boolean) => void;
+  onToggle: (auto: boolean) => void;
 }) {
   const dial = useRef<SVGSVGElement>(null);
   const [heading, setHeading] = useState(headings[0]);
-  const [enabled, setEnabled] = useState(() => {
+  const [auto, setAuto] = useState(() => {
+    const defaultAuto = typeof window === "undefined" || !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     try {
-      return localStorage.getItem(preference) !== "off";
+      const saved = localStorage.getItem(preference);
+      return saved === null ? defaultAuto : saved === "auto";
     } catch {
-      return true;
+      return defaultAuto;
     }
   });
   useImperativeHandle(
     ref,
     () => ({
-      enabled,
+      auto,
       update(turn, yaw) {
-        // The pointer tracks true north continuously. The letter shows where W goes.
+        // The pointer tracks true north continuously. The letter shows the nearest cardinal heading.
         if (dial.current) dial.current.style.transform = `rotate(${yaw}rad)`;
         setHeading(headings[((turn % 4) + 4) % 4]);
       },
     }),
-    [enabled],
+    [auto],
   );
 
   function toggle() {
-    setEnabled(!enabled);
-    onToggle(!enabled);
+    setAuto(!auto);
+    onToggle(!auto);
     try {
-      localStorage.setItem(preference, enabled ? "off" : "on");
+      localStorage.setItem(preference, auto ? "manual" : "auto");
     } catch {
       // Browsers blocking storage still allow changing the current view.
     }
@@ -56,7 +58,7 @@ export function CameraCompass({
         className="camera-heading"
         role="img"
         aria-label={`Forward is ${heading}`}
-        title={`W moves ${heading.toLowerCase()} · Mint pointer marks north`}
+        title={`Facing ${heading.toLowerCase()} · Mint pointer marks north`}
       >
         <svg ref={dial} viewBox="0 0 36 36" aria-hidden="true">
           <circle cx="18" cy="18" r="14.5" stroke="#607485" fill="none" />
@@ -68,12 +70,12 @@ export function CameraCompass({
       <button
         type="button"
         role="switch"
-        aria-checked={enabled}
-        aria-label="Snap camera to grid"
-        title="Snap camera to grid after dragging"
+        aria-checked={auto}
+        aria-label="Auto camera"
+        title={auto ? "Auto · Drifts behind you after stopping · Switch to Manual" : "Manual camera · Switch to Auto"}
         onClick={toggle}
       >
-        Snap <span aria-hidden="true" />
+        {auto ? "Auto" : "Manual"} <span aria-hidden="true" />
       </button>
     </div>
   );

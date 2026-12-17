@@ -1803,6 +1803,7 @@ export default function Game() {
             {scene && immersive ? (
               <ImmersiveMap
                 scene={scene}
+                travel={place.travel}
                 designs={designs}
                 unlockedRoutes={unlockedTransports}
                 prompts={prompts}

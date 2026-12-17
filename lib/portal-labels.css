@@ -1,0 +1,49 @@
+.walk-portals {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.player-tag.portal-label {
+  --portal-color: #78ffe2;
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(210px, 38vw);
+  padding: 6px 10px;
+  background: #091d2df0;
+  color: #f3fbff;
+  font: 650 13px/1.25 system-ui, sans-serif;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  border: 1px solid color-mix(in srgb, var(--portal-color) 66%, transparent);
+  border-radius: 10px;
+  box-shadow: 0 3px 10px #020b1c66;
+}
+.portal-label[data-route="return"] { --portal-color: #d0bcff; }
+.portal-label[data-route="locked"] { --portal-color: #ffcc74; }
+.portal-label svg { color: var(--portal-color); flex: none; }
+.portal-label::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: clamp(9px, calc(var(--pointer-x, 50%) - 5px), 100% - 19px);
+  border: 5px solid transparent;
+  border-top-color: var(--portal-color);
+}
+@media (max-height: 550px), (max-width: 700px) {
+  .player-tag.portal-label {
+    max-width: min(146px, 36vw);
+    padding: 4px 7px;
+    gap: 4px;
+    font-size: 11px;
+  }
+}

@@ -102,14 +102,16 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
   await button("Remove panorama").waitFor();
   await page.locator("button[title=Redo]").click();
   await button("Upload panorama").waitFor();
-  const snap = page.getByRole("switch", { name: "Snap camera to grid" });
-  assert.equal(await snap.count(), 0);
+  const autoCamera = page.getByRole("switch", { name: "Auto camera" });
+  assert.equal(await autoCamera.count(), 0);
   await click("Walk through");
-  assert.ok(await snap.isChecked());
-  await snap.click();
+  assert.ok(await autoCamera.isChecked());
+  assert.equal(await autoCamera.innerText(), "Auto");
+  await autoCamera.click();
   await click("Exit preview");
   await click("Walk through");
-  assert.ok(!(await snap.isChecked()));
+  assert.ok(!(await autoCamera.isChecked()));
+  assert.equal(await autoCamera.innerText(), "Manual");
   await page.locator(".stage canvas").hover();
   await page.mouse.wheel(0, -100);
   await page.mouse.down();
@@ -117,18 +119,21 @@ test("Walk through a room, preview a model edit, then convert and reopen an adve
   await page.mouse.up();
   await page.getByRole("img", { name: "Forward is East" }).waitFor();
   const angle = () => page.locator(".camera-heading svg").evaluate((el) => el.style.transform);
-  const unsnapped = await angle();
+  const manual = await angle();
   await page.waitForTimeout(850);
-  assert.equal(await angle(), unsnapped);
-  await snap.click();
-  await page.waitForFunction(
-    () =>
-      Math.abs(
-        new DOMMatrix(getComputedStyle(document.querySelector(".camera-heading svg")).transform).b + 1,
-      ) < 0.00001,
-  );
+  assert.equal(await angle(), manual);
+  await autoCamera.click();
+  await page.waitForTimeout(300);
+  assert.equal(await angle(), manual);
   await page.keyboard.press("w");
   await button("Enter Memory search").waitFor();
+  // The interaction can appear before or after the pause on slower GPUs.
+  // Check the final heading here. The camera unit tests cover the delay.
+  await page.waitForFunction(() => {
+    const dial = document.querySelector(".camera-heading svg");
+    const matrix = new DOMMatrix(getComputedStyle(dial).transform);
+    return Math.abs(matrix.a) < 0.001 && matrix.b < 0;
+  });
   await page.keyboard.press("e");
   assert.equal(await page.locator("dialog[open]").count(), 0);
   await page.keyboard.press("Enter");

@@ -40,6 +40,8 @@
   gap: 7px;
   padding: 0 8px;
   min-height: 36px;
+  min-width: 94px;
+  justify-content: space-between;
   font: inherit;
   color: inherit;
   background: transparent;

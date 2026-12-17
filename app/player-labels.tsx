@@ -2,7 +2,7 @@
 
 import { Crown, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import { TYPING_TTL_MS } from "@/lib/nearby-chat.mjs";
-import { placePlayerLabels } from "@/lib/player-labels.mjs";
+import { positionTags, type Anchors } from "@/lib/projected-tags";
 import { chatLinks, entityAnchor, projectedChatPath } from "@/lib/chat-links.mjs";
 import { isPlayerEmote } from "@/lib/player-emotes.mjs";
 import { PlayerEmoteBubble, type PlayerEmote } from "./player-emotes";
@@ -10,8 +10,6 @@ import { EntityReactionAnimation, type ActiveEntityReaction } from "./entity-emo
 import type { TeamEmojiEvent } from "./team-emoji-effects";
 import type { ChatDelivery, NearbyPlayer } from "./use-player-presence";
 import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
-
-type Anchors = Map<string, { x: number; y: number; chestY: number; distance: number }>;
 
 // Player content is React-owned. The renderer only moves existing tags,
 // keeping camera motion and interpolation out of the React render cycle.
@@ -27,28 +25,7 @@ export function positionPlayerLabels(layer: HTMLDivElement | null, anchors: Anch
     line.setAttribute("d", path);
     route.querySelector("text")!.style.offsetPath = `path("${path}")`;
   }
-  const tags = Array.from(layer.querySelectorAll<HTMLElement>(".player-tag"));
-  const labels = tags.flatMap(tag => {
-    const username = tag.dataset.anchor!;
-    const point = anchors.get(username);
-    return point ? [{
-      username, x: point.x * width, y: point.y * height, distance: point.distance,
-      width: tag.offsetWidth, height: tag.offsetHeight, speaking: !!tag.querySelector(".player-speech"),
-    }] : [];
-  });
-  const positions = new Map(placePlayerLabels(labels, width).map(p => [p.username, p]));
-  for (const tag of tags) {
-    const anchor = tag.dataset.anchor!;
-    const position = positions.get(anchor);
-    tag.style.visibility = position ? "visible" : "hidden";
-    if (!position) continue;
-    tag.style.transform = `translate3d(${Math.round(position.left)}px, ${Math.round(position.bottom)}px, 0) translateY(-100%)`;
-    // A prompt clamped to the screen edge should still point at its object.
-    if (anchor.startsWith("interaction:")) {
-      const offset = anchors.get(anchor)!.x * width - position.left;
-      tag.style.setProperty("--pointer-x", Math.round(offset) + "px");
-    }
-  }
+  positionTags(layer, anchors);
 }
 
 // Expire independently of network updates, including during a stalled poll.
